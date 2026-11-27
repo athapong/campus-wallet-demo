@@ -9,7 +9,11 @@ Use the `pstack-skill` skill for all engineering work in this repository. The ov
 1. **Design and refine before code.** Design every layer: data model, Go backend, React frontend, Docker Compose and CI. Then challenge the design and settle open product questions with the operator.
 2. **Gate 1: stop after the plan.** Write the multi-phase plan, then stop and wait. Do not create Jira tickets or write application code until the operator says "go" in so many words.
 3. **Tickets.** After "go", create one Jira Story per planned PR unit in project **CEA** on `athapong.atlassian.net`. This is the only Jira project you may touch. Never touch any other Jira project (including SCRUM) or Confluence, and never use destructive Jira operations.
-4. **Parallel build.** Use the Autopilot-stack playbook only. Never use Autopilot-full or Shipping.
+4. **Parallel build in sub-sessions.** Use the Autopilot-stack playbook only. Never use Autopilot-full or Shipping. Each ticket's owner is a **separate Claude Code session** (a sub-session in its own worktree and branch), not a subagent inside this session, so the operator can watch and steer each one on its own.
+   - Start every sub-session on the same model and effort as this session.
+   - Brief each sub-session with its ticket key, its part of the plan, and these rules: follow CLAUDE.md, use the Feature playbook, write tests first, verify on the real app, open a draft PR, and never merge.
+   - This session stays the coordinator. It tracks every sub-session, reviews each diff, runs an independent verification per PR, and babysits CI.
+   - If this environment cannot start sessions, stop and tell the operator. Do not fall back to subagents silently.
 5. **Pull requests.** Open every PR as a **draft**. This overrides the "never as a draft" default in the Opening a PR playbook.
 6. **Gate 2: never merge.** A human approves and merges every PR. Deploys happen only through CI after a human merges. Never deploy from the agent.
 
@@ -18,6 +22,7 @@ Use the `pstack-skill` skill for all engineering work in this repository. The ov
 - Never force-push, and never push to `main`.
 - Never run the worktree-cleanup or runtime-forensics playbooks on this machine.
 - Never run `npm install` inside `.claude/skills/`.
+- Local secrets live only in `.env.local`, which git ignores. Never create a `.env` file, never commit or force-add `.env.local`, and never print its values in output, logs or PR text. Add every new variable to `.env.example` with a placeholder value.
 - Never weaken, skip or delete a test assertion to make a test pass. Report the exact command output, including failures.
 
 ## Engineering rules
