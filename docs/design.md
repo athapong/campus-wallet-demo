@@ -228,7 +228,7 @@ The browser only talks to `:3000`. nginx in the web container serves the build a
 - `web`: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 - `stack`: writes a throwaway `.env.local` with random values, `docker compose up -d --build --wait`, runs every `scripts/smoke/*.sh` against ports 8080 and 3000, then `docker compose down -v`.
 
-`deploy.yml`, on `push` to `main` and `workflow_dispatch`, `runs-on: [self-hosted, campus-wallet-demo]`, `concurrency: deploy`: checkout, copy `$HOME/.config/campus-wallet-demo/.env.local` into the checkout, run `scripts/deploy.sh` (Compose project `campus-wallet-deploy`, `up -d --build --wait --remove-orphans`), then the smoke scripts. No secrets in workflow files or repository secrets. Agents never run the deploy; they verify `scripts/deploy.sh` with another project name and other ports.
+`deploy.yml`, on `push` to `main` and `workflow_dispatch`, `runs-on: [self-hosted, campus-wallet-demo]`, `concurrency: deploy`: checkout, then `scripts/deploy.sh`. The script, not a separate workflow step, copies `$HOME/.config/campus-wallet-demo/.env.local` into the checkout, runs Compose project `campus-wallet-deploy` (`up -d --build --wait --remove-orphans`), then the smoke scripts. No secrets in workflow files or repository secrets. Agents never run the deploy; they verify `scripts/deploy.sh` with another project name and other ports.
 
 ## 10. Risks the design accepts
 
