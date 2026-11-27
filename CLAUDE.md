@@ -8,7 +8,7 @@ Use the `pstack-skill` skill for all engineering work in this repository. The ov
 
 1. **Design and refine before code.** Design every layer: data model, Go backend, React frontend, Docker Compose and CI. Then challenge the design and settle open product questions with the operator.
 2. **Gate 1: stop after the plan.** Write the multi-phase plan, then stop and wait. Do not create Jira tickets or write application code until the operator says "go" in so many words.
-3. **Tickets.** After "go", create one Jira ticket per planned PR unit, in the sandbox project the operator names. Never touch any other Jira project or Confluence, and never use destructive Jira operations.
+3. **Tickets.** After "go", create one Jira Story per planned PR unit in project **CEA** on `athapong.atlassian.net`. This is the only Jira project you may touch. Never touch any other Jira project (including SCRUM) or Confluence, and never use destructive Jira operations.
 4. **Parallel build.** Use the Autopilot-stack playbook only. Never use Autopilot-full or Shipping.
 5. **Pull requests.** Open every PR as a **draft**. This overrides the "never as a draft" default in the Opening a PR playbook.
 6. **Gate 2: never merge.** A human approves and merges every PR. Deploys happen only through CI after a human merges. Never deploy from the agent.
