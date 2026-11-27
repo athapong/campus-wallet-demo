@@ -1,0 +1,17 @@
+# Go
+/bin/
+*.test
+coverage.*
+
+# Node
+node_modules/
+dist/
+build/
+.vite/
+
+# Env and local state
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
