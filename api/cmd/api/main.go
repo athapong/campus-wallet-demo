@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"campuswallet/api/internal/httpapi"
+	"campuswallet/api/internal/wallet"
 )
 
 const (
@@ -44,6 +45,11 @@ func run() error {
 		return fmt.Errorf("database pool: %w", err)
 	}
 	defer pool.Close()
+
+	if err := wallet.Migrate(ctx, pool); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	slog.Info("database migrated and seeded")
 
 	srv := &http.Server{
 		Addr:              listenAddr,
