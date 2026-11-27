@@ -52,6 +52,7 @@ Also:
 - Frontend: **React**
 - Database: **PostgreSQL**
 - Everything runs with **Docker Compose**. `docker-compose.yml` already provides PostgreSQL.
+- Local configuration and secrets (database password and so on) live in **`.env.local`**, which git ignores. `.env.example` lists every variable with a placeholder value, so add new variables there too. Do not use a `.env` file and never commit `.env.local`.
 - API at `http://localhost:8080`, web app at `http://localhost:3000`.
 
 ## Identity
