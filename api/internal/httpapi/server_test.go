@@ -8,32 +8,13 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"campuswallet/api/internal/httpapi"
 )
 
 func TestHealthz(t *testing.T) {
 	ctx := context.Background()
-
-	pg, err := postgres.Run(ctx, "postgres:16-alpine",
-		postgres.WithDatabase("wallet"),
-		postgres.WithUsername("wallet"),
-		postgres.WithPassword("test-only"),
-		postgres.BasicWaitStrategies(),
-	)
-	if err != nil {
-		t.Fatalf("start postgres: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := pg.Terminate(context.Background()); err != nil {
-			t.Errorf("terminate postgres: %v", err)
-		}
-	})
-	liveDSN, err := pg.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatalf("dsn: %v", err)
-	}
+	liveDSN := dsn(ctx, "wallet")
 
 	cases := []struct {
 		name       string
