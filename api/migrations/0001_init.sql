@@ -49,24 +49,35 @@ CREATE TRIGGER ledger_entries_no_truncate BEFORE TRUNCATE ON ledger_entries
   FOR EACH STATEMENT EXECUTE FUNCTION reject_ledger_change();
 
 -- At COMMIT: each transaction has exactly two entries summing to 0, and every
--- non-system account debited by it keeps SUM(amount) >= 0.
+-- non-system account debited by it keeps SUM(amount) >= 0. It fires for the
+-- transaction row too, so a transaction without entries cannot commit. The
+-- debited account's row is locked before the SUM, so two debits of one account
+-- cannot both pass the check before seeing each other.
 CREATE FUNCTION check_ledger_transaction() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
+  tid     uuid;
   n       bigint;
   total   bigint;
   debited text;
 BEGIN
+  IF TG_TABLE_NAME = 'transactions' THEN
+    tid := NEW.id;
+  ELSE
+    tid := NEW.transaction_id;
+  END IF;
+
   SELECT count(*), COALESCE(SUM(amount), 0) INTO n, total
-    FROM ledger_entries WHERE transaction_id = NEW.transaction_id;
+    FROM ledger_entries WHERE transaction_id = tid;
   IF n <> 2 OR total <> 0 THEN
-    RAISE EXCEPTION 'transaction % is unbalanced: % entries summing to %', NEW.transaction_id, n, total
+    RAISE EXCEPTION 'transaction % is unbalanced: % entries summing to %', tid, n, total
       USING ERRCODE = 'check_violation';
   END IF;
 
   FOR debited IN
     SELECT e.account_id FROM ledger_entries e JOIN accounts a ON a.id = e.account_id
-    WHERE e.transaction_id = NEW.transaction_id AND e.amount < 0 AND a.kind <> 'system'
+    WHERE e.transaction_id = tid AND e.amount < 0 AND a.kind <> 'system'
   LOOP
+    PERFORM 1 FROM accounts WHERE id = debited FOR NO KEY UPDATE;
     IF (SELECT SUM(amount) FROM ledger_entries WHERE account_id = debited) < 0 THEN
       RAISE EXCEPTION 'account % would have a negative balance', debited
         USING ERRCODE = 'check_violation';
@@ -76,6 +87,9 @@ BEGIN
 END
 $$;
 
+CREATE CONSTRAINT TRIGGER transactions_balanced AFTER INSERT ON transactions
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION check_ledger_transaction();
 CREATE CONSTRAINT TRIGGER ledger_entries_balanced AFTER INSERT ON ledger_entries
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION check_ledger_transaction();

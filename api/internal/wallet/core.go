@@ -190,7 +190,7 @@ func validate(c Command) error {
 	if c.Amount < 1 || c.Amount > MaxAmount {
 		return ErrInvalidAmount
 	}
-	if c.Counterparty == c.Actor {
+	if c.Counterparty != "" && c.Counterparty == c.Actor {
 		return ErrSelfTransfer
 	}
 	return nil
@@ -260,6 +260,9 @@ func (s *Service) Authenticate(ctx context.Context, rawID string) (AccountID, er
 }
 
 // Execute runs a money-moving command once per (actor, idempotency key).
+// The caller authenticates the actor first (Authenticate), so a 401 wins
+// over every request error. An actor that cannot act still gets
+// ErrUnauthenticated here, after the request checks.
 func (s *Service) Execute(ctx context.Context, c Command) (Result, error) {
 	if err := validate(c); err != nil {
 		return Result{}, err

@@ -150,6 +150,8 @@ func TestPlan(t *testing.T) {
 		{"transfer without counterparty", cmd(wallet.KindTransfer, "", 100), 1000, nil, wallet.Posting{}, wallet.ErrInvalidRequest},
 		{"missing key", wallet.Command{Actor: "stu-001", Kind: wallet.KindTopup, Amount: 100}, 0, nil, wallet.Posting{}, wallet.ErrMissingKey},
 		{"missing key beats invalid amount", wallet.Command{Actor: "stu-001", Kind: wallet.KindTopup, Amount: 0}, 0, nil, wallet.Posting{}, wallet.ErrMissingKey},
+		{"topup without an actor is not a self transfer", wallet.Command{IdempotencyKey: "k1", Kind: wallet.KindTopup, Amount: 100}, 0, nil,
+			wallet.Posting{Debit: "sys-topup", Credit: "", Amount: 100, ActorBalance: 100}, nil},
 		{"invalid amount beats self transfer", cmd(wallet.KindTransfer, "stu-001", 0), 1000, selfUser, wallet.Posting{}, wallet.ErrInvalidAmount},
 	}
 	for _, tc := range cases {

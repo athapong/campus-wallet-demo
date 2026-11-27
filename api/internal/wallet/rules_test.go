@@ -5,7 +5,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"campuswallet/api/internal/wallet"
@@ -296,6 +298,82 @@ func TestNegativeBalanceRejectedByNet(t *testing.T) {
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Errorf("system debit commit: %v", err)
+	}
+}
+
+func TestTransactionWithoutEntriesRejected(t *testing.T) {
+	_, pool := newDB(t, 4)
+	_, err := pool.Exec(context.Background(), `
+		INSERT INTO transactions (kind, actor_id, amount, idempotency_key, request_hash, reply_balance)
+		VALUES ('topup', 'stu-001', 100, 'raw', decode(repeat('00', 32), 'hex'), 100)`)
+	if sqlState(err) != "23514" {
+		t.Errorf("err = %v, want SQLSTATE 23514", err)
+	}
+	if got := count(t, pool, `SELECT count(*) FROM transactions`); got != 0 {
+		t.Errorf("transactions = %d, want 0", got)
+	}
+}
+
+// TestFloorNetSerializesRawDebits pins that the commit-time floor check locks
+// the debited account, so two raw-SQL debits cannot both pass it unseen.
+func TestFloorNetSerializesRawDebits(t *testing.T) {
+	svc, pool := newDB(t, 4)
+	ctx := context.Background()
+	topup(t, svc, "stu-001", 100)
+
+	debit := func(key string) pgx.Tx {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+		_, err = tx.Exec(ctx, `
+			WITH t AS (
+				INSERT INTO transactions (kind, actor_id, amount, idempotency_key, request_hash, reply_balance)
+				VALUES ('payment', 'stu-001', 100, $1, decode(repeat('00', 32), 'hex'), 0) RETURNING id)
+			INSERT INTO ledger_entries (transaction_id, account_id, amount)
+			SELECT t.id, v.account_id, v.amount FROM t, (VALUES ('stu-001', -100), ('mer-canteen', 100)) AS v(account_id, amount)`, key)
+		if err != nil {
+			t.Fatalf("insert %s: %v", key, err)
+		}
+		return tx
+	}
+	first, second := debit("raw-1"), debit("raw-2")
+	if _, err := first.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
+		t.Fatalf("first check: %v", err)
+	}
+	secondCheck := make(chan error, 1)
+	go func() {
+		_, err := second.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE`)
+		secondCheck <- err
+	}()
+	var secondErr error
+	finished := false
+	for deadline := time.Now().Add(5 * time.Second); !finished; {
+		select {
+		case secondErr = <-secondCheck:
+			finished = true
+			continue
+		case <-time.After(10 * time.Millisecond):
+		}
+		if count(t, pool, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("second check neither finished nor waited on a lock")
+		}
+	}
+	if finished {
+		t.Fatalf("second check finished while the first debit was uncommitted (err = %v); want it to wait for the lock", secondErr)
+	}
+	if err := first.Commit(ctx); err != nil {
+		t.Fatalf("first commit: %v", err)
+	}
+	if err := <-secondCheck; sqlState(err) != "23514" {
+		t.Errorf("second check err = %v, want SQLSTATE 23514", err)
+	}
+	if got := balance(t, svc, "stu-001"); got != 0 {
+		t.Errorf("stu-001 = %d, want 0", got)
 	}
 }
 

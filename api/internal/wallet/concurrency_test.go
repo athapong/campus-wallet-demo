@@ -235,6 +235,7 @@ func TestConcurrent_MixedLoad(t *testing.T) {
 	txByKey := map[string]string{}
 	distinct := map[string]bool{}
 	var toppedUp int64
+	replays := 0
 	for i, o := range out {
 		c := cmds[i]
 		if o.err != nil {
@@ -248,6 +249,9 @@ func TestConcurrent_MixedLoad(t *testing.T) {
 			t.Errorf("key %s produced two transactions: %s and %s", k, prev, o.res.TransactionID)
 		}
 		txByKey[k] = o.res.TransactionID
+		if o.res.Replayed {
+			replays++
+		}
 		if !distinct[o.res.TransactionID] && c.Kind == wallet.KindTopup {
 			toppedUp += c.Amount
 		}
@@ -256,6 +260,9 @@ func TestConcurrent_MixedLoad(t *testing.T) {
 	if got := count(t, pool, `SELECT count(*) FROM transactions`); got != len(distinct) {
 		t.Errorf("transactions = %d, distinct successful results = %d", got, len(distinct))
 	}
+	if replays == 0 {
+		t.Error("no command was replayed; the reused keys never reached the replay path")
+	}
 	var held int64
 	for _, a := range accounts {
 		held += balance(t, svc, a)
@@ -263,5 +270,5 @@ func TestConcurrent_MixedLoad(t *testing.T) {
 	if held != toppedUp {
 		t.Errorf("money held by accounts = %d, money topped up = %d", held, toppedUp)
 	}
-	t.Logf("%d commands, %d transactions, %d satang topped up", len(cmds), len(distinct), toppedUp)
+	t.Logf("%d commands, %d transactions, %d replays, %d satang topped up", len(cmds), len(distinct), replays, toppedUp)
 }
