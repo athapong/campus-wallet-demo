@@ -32,3 +32,11 @@ Use the `pstack-skill` skill for all engineering work in this repository. The ov
 - Prove the four rules in the brief with automated tests that run against real PostgreSQL, not only mocks.
 - Once the project has build, test and lint commands, list them in this file.
 - `golangci-lint` v2 is installed on the demo machine. Run `golangci-lint run ./...` before opening a PR, and make CI run it too.
+
+## CI and deploy
+
+- Pull-request CI runs on GitHub-hosted runners (`runs-on: ubuntu-latest`). Never run a `pull_request` job on the self-hosted runner.
+- Only the deploy job uses the self-hosted runner on the demo machine: `runs-on: [self-hosted, campus-wallet-demo]`, triggered by `push` to `main` (after a human merge) or `workflow_dispatch`.
+- The deploy job takes its configuration from the runner host: it copies `$HOME/.config/campus-wallet-demo/.env.local` into the checkout. Never put secrets in workflow files or repository secrets.
+- The deployed stack runs as Docker Compose project `campus-wallet-deploy` and owns host ports 8080 (API) and 3000 (web).
+- Several sub-sessions run at once on the same machine. Give each worktree's local test stack its own Compose project name and its own host ports, so stacks never collide with each other or with the deployed stack.
