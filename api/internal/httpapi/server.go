@@ -10,14 +10,23 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"campuswallet/api/internal/wallet"
 )
 
 const pingTimeout = 2 * time.Second
 
 // New returns the API's root handler.
 func New(pool *pgxpool.Pool) http.Handler {
+	svc := wallet.NewService(pool)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz(pool))
+	mux.HandleFunc("GET /accounts", accounts(svc))
+	mux.HandleFunc("GET /wallets/me", authed(svc, walletMe(svc)))
+	mux.HandleFunc("GET /transactions", authed(svc, transactions(svc)))
+	mux.HandleFunc("POST /topups", authed(svc, money[topupBody](svc, wallet.KindTopup)))
+	mux.HandleFunc("POST /transfers", authed(svc, money[transferBody](svc, wallet.KindTransfer)))
+	mux.HandleFunc("POST /payments", authed(svc, money[paymentBody](svc, wallet.KindPayment)))
 	return mux
 }
 
