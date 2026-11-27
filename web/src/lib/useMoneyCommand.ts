@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { ApiError, type MoneyCommand, type MoneyResult } from './api'
-import { useApi, useSession } from './session'
+import { useApi, useSession, useUnresolvedKeys } from './session'
 
 export type MoneyCommandState =
   | { status: 'idle' }
@@ -26,12 +26,14 @@ function payloadOf(userId: string, command: MoneyCommand): string {
 /**
  * Runs one money command and owns its Idempotency-Key: one key per intent, the same key
  * when the same payload is retried, a new key after a success or once the payload changes.
+ * A payload whose outcome is unknown keeps its key for the whole session, across screens
+ * and edits, so a request that committed without a reply is replayed instead of repeated.
  */
 export function useMoneyCommand() {
   const api = useApi()
   const { userId } = useSession()
+  const unresolvedKeys = useUnresolvedKeys()
   const [state, setState] = useState<MoneyCommandState>({ status: 'idle' })
-  const pending = useRef<{ payload: string; key: string } | null>(null)
   const inFlight = useRef(false)
 
   const submit = useCallback(
@@ -40,14 +42,13 @@ export function useMoneyCommand() {
       inFlight.current = true
 
       const payload = payloadOf(userId, command)
-      if (pending.current?.payload !== payload) {
-        pending.current = { payload, key: newIdempotencyKey() }
-      }
+      const key = unresolvedKeys.get(payload) ?? newIdempotencyKey()
+      unresolvedKeys.set(payload, key)
       setState({ status: 'submitting' })
 
       try {
-        const result = await api.execute(command, pending.current.key)
-        pending.current = null
+        const result = await api.execute(command, key)
+        unresolvedKeys.delete(payload)
         setState({ status: 'success', result })
         return result
       } catch (err) {
@@ -58,7 +59,7 @@ export function useMoneyCommand() {
         inFlight.current = false
       }
     },
-    [api, userId],
+    [api, userId, unresolvedKeys],
   )
 
   const reset = useCallback(() => setState({ status: 'idle' }), [])

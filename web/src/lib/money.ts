@@ -21,12 +21,10 @@ function bahtDigits(amount: Satang): string {
   return `฿ ${whole}.${digits.slice(-2)}`
 }
 
-/** `1245000` gives `฿ 12,450.00`. Integer and string math only. */
 export function formatBaht(amount: Satang): string {
   return amount < 0 ? MINUS + bahtDigits(amount) : bahtDigits(amount)
 }
 
-/** `150000` gives `+฿ 1,500.00`, `-4500` gives `−฿ 45.00` (U+2212). */
 export function formatSigned(amount: Satang): string {
   if (amount > 0) return '+' + bahtDigits(amount)
   return formatBaht(amount)
@@ -38,10 +36,6 @@ export type AmountParse = { ok: true; value: Satang } | { ok: false; error: Amou
 const PLAIN = /^(\d+)(?:\.(\d+))?$/
 const GROUPED = /^(\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$/
 
-/**
- * Parses what a person types as baht ("12.5", "1,000") into satang.
- * Rejects more than two decimals, zero, signs, exponents and anything above MAX_SATANG.
- */
 export function parseBahtInput(raw: string): AmountParse {
   const text = raw.trim()
   if (text === '') return { ok: false, error: 'empty' }

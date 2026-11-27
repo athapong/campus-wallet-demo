@@ -1,12 +1,12 @@
+import { isAccountId } from './api'
 import { MAX_SATANG, type Satang } from './money'
 
 export type QrPayload = { payeeId: string; amount?: Satang }
-export type QrError = 'invalid' | 'wrong_scheme' | 'wrong_host' | 'missing_payee' | 'bad_amount'
+export type QrError = 'invalid' | 'wrong_scheme' | 'wrong_host' | 'missing_payee' | 'bad_payee' | 'bad_amount'
 export type QrParse = { ok: true; value: QrPayload } | { ok: false; error: QrError }
 
 const AMOUNT = /^[1-9][0-9]*$/
 
-/** Parses `wallet://pay?payee=<id>&amount=<satang>`; `amount` is optional. */
 export function parseQr(raw: string): QrParse {
   let url: URL
   try {
@@ -18,13 +18,16 @@ export function parseQr(raw: string): QrParse {
   if (url.protocol !== 'wallet:') return { ok: false, error: 'wrong_scheme' }
   if (url.host !== 'pay' || url.pathname !== '') return { ok: false, error: 'wrong_host' }
 
-  const payeeId = url.searchParams.get('payee')
-  if (!payeeId) return { ok: false, error: 'missing_payee' }
+  const payees = url.searchParams.getAll('payee')
+  if (payees.length === 0 || payees[0] === '') return { ok: false, error: 'missing_payee' }
+  if (payees.length > 1 || !isAccountId(payees[0])) return { ok: false, error: 'bad_payee' }
+  const payeeId = payees[0]
 
-  const rawAmount = url.searchParams.get('amount')
-  if (rawAmount === null) return { ok: true, value: { payeeId } }
+  const amounts = url.searchParams.getAll('amount')
+  if (amounts.length === 0) return { ok: true, value: { payeeId } }
 
-  if (!AMOUNT.test(rawAmount) || rawAmount.length > String(MAX_SATANG).length) {
+  const rawAmount = amounts[0]
+  if (amounts.length > 1 || !AMOUNT.test(rawAmount) || rawAmount.length > String(MAX_SATANG).length) {
     return { ok: false, error: 'bad_amount' }
   }
   const amount = Number(rawAmount)
@@ -37,5 +40,6 @@ export const qrErrorMessages: Record<QrError, string> = {
   wrong_scheme: 'QR นี้ไม่ใช่ QR สำหรับจ่ายเงิน',
   wrong_host: 'QR นี้ไม่ใช่ QR สำหรับจ่ายเงิน',
   missing_payee: 'QR นี้ไม่มีผู้รับเงิน',
+  bad_payee: 'ผู้รับเงินใน QR ไม่ถูกต้อง',
   bad_amount: 'จำนวนเงินใน QR ไม่ถูกต้อง',
 }

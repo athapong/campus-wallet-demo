@@ -1,5 +1,11 @@
 import type { Satang } from './money'
 
+const ACCOUNT_ID = /^[a-z0-9-]{1,64}$/
+
+export function isAccountId(value: string): boolean {
+  return ACCOUNT_ID.test(value)
+}
+
 export type AccountKind = 'user' | 'merchant' | 'biller'
 export type Account = { id: string; kind: AccountKind; name: string }
 export type Wallet = { userId: string; balance: Satang; currency: 'THB'; name: string; kind: AccountKind }

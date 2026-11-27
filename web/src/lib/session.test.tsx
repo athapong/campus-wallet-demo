@@ -40,6 +40,14 @@ describe('session', () => {
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBe('bill-water')
   })
 
+  it.each(['', 'STU-001', 'stu 001', 'x'.repeat(65)])('ignores switching to the malformed id %j', (bad) => {
+    const { result } = renderHook(() => useSession(), { wrapper })
+    act(() => result.current.setUserId('stu-002'))
+    act(() => result.current.setUserId(bad))
+    expect(result.current.userId).toBe('stu-002')
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBe('stu-002')
+  })
+
   it('keeps working when localStorage throws', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError')

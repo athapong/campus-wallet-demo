@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, render, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MoneyCommand } from './api'
@@ -143,6 +143,44 @@ describe('useMoneyCommand', () => {
     act(() => result.current.reset())
 
     expect(result.current.state).toEqual({ status: 'idle' })
+  })
+})
+
+describe('useMoneyCommand keys outlive the screen', () => {
+  it('reuses the key after the screen unmounts and remounts following a failure', async () => {
+    replies.push({ status: 500, body: { error: 'internal' } }, ok(35000))
+    let cmd: ReturnType<typeof useMoneyCommand> | null = null
+    function Probe() {
+      cmd = useMoneyCommand()
+      return null
+    }
+    const tree = (shown: boolean) => <SessionProvider>{shown && <Probe />}</SessionProvider>
+    const { rerender } = render(tree(true))
+
+    await act(() => cmd!.submit(transfer(15000)))
+    rerender(tree(false))
+    cmd = null
+    rerender(tree(true))
+    await act(() => cmd!.submit(transfer(15000)))
+
+    expect(sent).toHaveLength(2)
+    expect(sent[1].key).toBe(sent[0].key)
+  })
+
+  it('reuses the key when the payload is edited and then changed back before a success', async () => {
+    replies.push(
+      Promise.reject(new TypeError('Failed to fetch')),
+      { status: 422, body: { error: 'insufficient_funds' } },
+      ok(1),
+    )
+    const { result } = renderHook(() => useMoneyCommand(), { wrapper })
+
+    await act(() => result.current.submit(transfer(15000)))
+    await act(() => result.current.submit(transfer(20000)))
+    await act(() => result.current.submit(transfer(15000)))
+
+    expect(sent.map((s) => s.key)).toEqual([sent[0].key, sent[1].key, sent[0].key])
+    expect(sent[1].key).not.toBe(sent[0].key)
   })
 })
 
