@@ -31,4 +31,4 @@ Use the `pstack-skill` skill for all engineering work in this repository. The ov
 - Keep business rules out of HTTP handlers and SQL adapters. All money movement (top-up, transfer, payment) goes through one core that owns the rules in the brief.
 - Prove the four rules in the brief with automated tests that run against real PostgreSQL, not only mocks.
 - Once the project has build, test and lint commands, list them in this file.
-- `golangci-lint` is not installed on the demo machine yet. CI must run it.
+- `golangci-lint` v2 is installed on the demo machine. Run `golangci-lint run ./...` before opening a PR, and make CI run it too.
