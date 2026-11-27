@@ -23,6 +23,7 @@ import (
 const (
 	listenAddr      = ":8080"
 	shutdownTimeout = 10 * time.Second
+	migrateTimeout  = time.Minute
 )
 
 func main() {
@@ -46,7 +47,10 @@ func run() error {
 	}
 	defer pool.Close()
 
-	if err := wallet.Migrate(ctx, pool); err != nil {
+	migrateCtx, cancelMigrate := context.WithTimeout(ctx, migrateTimeout)
+	err = wallet.Migrate(migrateCtx, pool)
+	cancelMigrate()
+	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	slog.Info("database migrated and seeded")
