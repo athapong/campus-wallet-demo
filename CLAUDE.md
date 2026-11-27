@@ -1,0 +1,29 @@
+# Campus Wallet: agent instructions
+
+`docs/brief.md` is the source of truth for scope, rules and the API contract. This is a sandbox with **simulated funds only**. Never connect it to real payment systems, real users or production data.
+
+## Workflow
+
+Use the `pstack-skill` skill for all engineering work in this repository. The overrides below take precedence over its playbook defaults.
+
+1. **Design and refine before code.** Design every layer: data model, Go backend, React frontend, Docker Compose and CI. Then challenge the design and settle open product questions with the operator.
+2. **Gate 1: stop after the plan.** Write the multi-phase plan, then stop and wait. Do not create Jira tickets or write application code until the operator says "go" in so many words.
+3. **Tickets.** After "go", create one Jira ticket per planned PR unit, in the sandbox project the operator names. Never touch any other Jira project or Confluence, and never use destructive Jira operations.
+4. **Parallel build.** Use the Autopilot-stack playbook only. Never use Autopilot-full or Shipping.
+5. **Pull requests.** Open every PR as a **draft**. This overrides the "never as a draft" default in the Opening a PR playbook.
+6. **Gate 2: never merge.** A human approves and merges every PR. Deploys happen only through CI after a human merges. Never deploy from the agent.
+
+## Hard limits
+
+- Never force-push, and never push to `main`.
+- Never run the worktree-cleanup or runtime-forensics playbooks on this machine.
+- Never run `npm install` inside `.claude/skills/`.
+- Never weaken, skip or delete a test assertion to make a test pass. Report the exact command output, including failures.
+
+## Engineering rules
+
+- Money is integer satang end to end. No floating point for money anywhere.
+- Keep business rules out of HTTP handlers and SQL adapters. All money movement (top-up, transfer, payment) goes through one core that owns the rules in the brief.
+- Prove the four rules in the brief with automated tests that run against real PostgreSQL, not only mocks.
+- Once the project has build, test and lint commands, list them in this file.
+- `golangci-lint` is not installed on the demo machine yet. CI must run it.
