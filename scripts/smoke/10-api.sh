@@ -97,8 +97,19 @@ echo "ok   replay returns the same status and body"
 req POST /payments stu-001 "smoke-$run_id-pay" '{"payee_id":"mer-canteen","amount":4600}'
 expect "same key, other amount" 409 idempotency_conflict
 
-req POST /payments stu-001 "smoke-$run_id-overdraw" "{\"payee_id\":\"mer-canteen\",\"amount\":$((start_a + 30501))}"
-expect "overdraw" 422 insufficient_funds
+# A wallet holding the per-command cap (100000000 satang) or more cannot be
+# overdrawn in one command, so overdraw the first one still under it.
+overdrawn=''
+for id in stu-001 stu-003 mer-bookstore bill-electric; do
+  bal=$(balance "$id")
+  if ((bal < 100000000)); then
+    req POST /payments "$id" "smoke-$run_id-overdraw" "{\"payee_id\":\"mer-canteen\",\"amount\":$((bal + 1))}"
+    expect "overdraw by $id" 422 insufficient_funds
+    overdrawn=$id
+    break
+  fi
+done
+[[ -n $overdrawn ]] || fail "overdraw: every candidate holds the per-command cap or more"
 
 req POST /transfers stu-001 "smoke-$run_id-self" '{"to_user_id":"stu-001","amount":100}'
 expect "self transfer" 422 self_transfer
