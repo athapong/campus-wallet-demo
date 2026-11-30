@@ -14,5 +14,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Lets Testing Library register its afterEach cleanup; tests still import from vitest.
+    globals: true,
   },
 })
