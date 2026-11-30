@@ -40,3 +40,27 @@ Use the `pstack-skill` skill for all engineering work in this repository. The ov
 - The deploy job takes its configuration from the runner host: it copies `$HOME/.config/campus-wallet-demo/.env.local` into the checkout. Never put secrets in workflow files or repository secrets.
 - The deployed stack runs as Docker Compose project `campus-wallet-deploy` and owns host ports 8080 (API) and 3000 (web).
 - Several sub-sessions run at once on the same machine. Give each worktree's local test stack its own Compose project name and its own host ports, so stacks never collide with each other or with the deployed stack.
+
+## Commands
+
+API (run in `api/`; Go tests start their own PostgreSQL through testcontainers, so Docker must be running):
+
+- Format check: `gofmt -l .` (prints nothing when clean)
+- Vet: `go vet ./...`
+- Lint: `golangci-lint run ./...`
+- Test: `go test -race ./...`
+- Build: `go build ./...`
+
+Web (run in `web/`):
+
+- Install: `npm ci`
+- Lint: `npm run lint`
+- Typecheck: `npm run typecheck`
+- Test: `npm test`
+- Build: `npm run build`
+- Dev server: `npm run dev` (proxies `/api` to `VITE_API_TARGET`, default `http://localhost:8080`)
+
+Local stack (run from the repository root):
+
+- `scripts/dev-stack.sh <slot> up|down|ps|logs` runs Compose project `cw-<slot>` with DB on `25400+slot`, API on `28000+slot` and web on `23000+slot`. Use the slot of your PR (slot N for PR PN). `down` also removes the slot's database volume.
+- `API_URL=http://localhost:<28000+slot> WEB_URL=http://localhost:<23000+slot> scripts/smoke/00-health.sh` runs a smoke check against a slot. CI runs every `scripts/smoke/*.sh` against ports 8080 and 3000.
