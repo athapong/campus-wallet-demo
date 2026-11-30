@@ -2,12 +2,13 @@ package wallet
 
 import (
 	"context"
-	"errors"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
-
-var errNotImplemented = errors.New("not implemented")
 
 type Service struct {
 	store Store
@@ -19,8 +20,19 @@ func New(store Store, now func() time.Time, newID func() string) *Service {
 	return &Service{store: store, now: now, newID: newID}
 }
 
+// Authenticate returns the student behind id. Merchants and billers cannot sign in.
 func (s *Service) Authenticate(ctx context.Context, id AccountID) (Account, error) {
-	return Account{}, errNotImplemented
+	if !validID(id) {
+		return Account{}, ErrUnauthenticated
+	}
+	a, ok, err := s.store.Account(ctx, id)
+	if err != nil {
+		return Account{}, err
+	}
+	if !ok || a.Kind != KindUser {
+		return Account{}, ErrUnauthenticated
+	}
+	return a, nil
 }
 
 func (s *Service) TopUp(ctx context.Context, c TopUp) (Receipt, error) {
@@ -35,12 +47,50 @@ func (s *Service) Pay(ctx context.Context, c Pay) (Receipt, error) {
 	return s.execute(ctx, command{op: OpPayment, user: c.User, key: c.Key, counterparty: c.Payee, amount: c.Amount})
 }
 
+// History returns up to limit items of user older than before, newest first,
+// and the cursor of the next page, which is nil on the last page.
 func (s *Service) History(ctx context.Context, user AccountID, limit int, before *Cursor) ([]HistoryItem, *Cursor, error) {
-	return nil, nil, errNotImplemented
+	if !validID(user) {
+		return nil, nil, ErrUnauthenticated
+	}
+	if limit < 1 || limit > MaxHistoryLimit {
+		return nil, nil, ErrInvalidRequest
+	}
+	items, err := s.store.History(ctx, user, limit+1, before)
+	if err != nil || len(items) <= limit {
+		return items, nil, err
+	}
+	items = items[:limit]
+	last := items[limit-1]
+	return items, &Cursor{CreatedAt: last.CreatedAt, EntryID: last.EntryID}, nil
 }
 
+// Directory returns every account except the caller.
 func (s *Service) Directory(ctx context.Context, user AccountID) ([]Account, error) {
-	return nil, errNotImplemented
+	if !validID(user) {
+		return nil, ErrUnauthenticated
+	}
+	all, err := s.store.Accounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(all, func(a Account) bool { return a.ID == user }), nil
+}
+
+var idPattern = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
+
+// validID reports whether id has the shape of an account id. No id of another
+// shape exists, so it never needs to reach the store.
+func validID(id AccountID) bool { return idPattern.MatchString(string(id)) }
+
+func checkKey(k IdempotencyKey) error {
+	if k == "" {
+		return ErrMissingIdempotencyKey
+	}
+	if len(k) > 255 || !utf8.ValidString(string(k)) || strings.ContainsFunc(string(k), unicode.IsControl) {
+		return ErrInvalidRequest
+	}
+	return nil
 }
 
 type command struct {
@@ -62,8 +112,16 @@ var specs = map[Operation]struct {
 }
 
 func (s *Service) execute(ctx context.Context, c command) (Receipt, error) {
+	if !validID(c.user) {
+		return Receipt{}, ErrUnauthenticated
+	}
+	if err := checkKey(c.key); err != nil {
+		return Receipt{}, err
+	}
+	// A counterparty of another shape cannot exist, so it is not locked and
+	// plan later rejects it as not found.
 	ids := []AccountID{c.user}
-	if c.counterparty != "" && c.counterparty != c.user {
+	if validID(c.counterparty) && c.counterparty != c.user {
 		ids = append(ids, c.counterparty)
 	}
 	var receipt Receipt
