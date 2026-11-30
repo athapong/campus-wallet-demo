@@ -2,7 +2,6 @@ package wallet
 
 import "context"
 
-// Store is the core's output port.
 type Store interface {
 	// InTx commits if fn returns nil, else rolls back every write fn made.
 	InTx(ctx context.Context, fn func(Tx) error) error
@@ -16,7 +15,6 @@ type Store interface {
 	Seed(ctx context.Context, accounts []Account) error
 }
 
-// Tx holds every write. Writes exist only inside InTx.
 type Tx interface {
 	// LockAccounts locks the existing accounts among ids in ascending id
 	// order and returns them. Unknown ids are left out of the map.

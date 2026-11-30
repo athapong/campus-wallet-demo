@@ -1,5 +1,3 @@
-// Package wallet is the money core. It owns every money rule and defines the
-// store port that the adapters implement.
 package wallet
 
 import "time"
@@ -13,11 +11,11 @@ type (
 	EntryType      string
 )
 
-// MaxAmount is 1,000,000 baht per request, which keeps every sum far from int64 overflow.
 const MaxAmount Satang = 100_000_000
 
-// MaxHistoryLimit is the largest page History returns.
 const MaxHistoryLimit = 100
+
+const MaxIdempotencyKeyLen = 255
 
 const (
 	KindUser     AccountKind = "user"
@@ -56,8 +54,6 @@ type Entry struct {
 	CreatedAt     time.Time
 }
 
-// IdempotencyRecord holds the request fingerprint (Operation, Counterparty,
-// Amount) and the stored result (TransactionID, Balance) of one success.
 type IdempotencyRecord struct {
 	User          AccountID
 	Key           IdempotencyKey
@@ -82,14 +78,11 @@ type HistoryItem struct {
 	CounterpartyAccount *Account
 }
 
-// Cursor marks the last item of a page. The next page starts strictly older.
 type Cursor struct {
 	CreatedAt time.Time
 	EntryID   int64
 }
 
-// Commands have no source-account field. The payer is always User, so
-// "debit only your own wallet" cannot be expressed wrongly.
 type (
 	TopUp struct {
 		User   AccountID
@@ -126,7 +119,6 @@ const (
 	ErrSelfTransfer          Error = "self_transfer"
 )
 
-// SeedAccounts are the synthetic accounts of the brief. Every wallet starts at 0.
 var SeedAccounts = []Account{
 	{ID: "stu-001", Kind: KindUser, Name: "Demo Student A"},
 	{ID: "stu-002", Kind: KindUser, Name: "Demo Student B"},

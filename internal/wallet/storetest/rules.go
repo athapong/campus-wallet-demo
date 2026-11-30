@@ -37,9 +37,9 @@ var rules = []struct {
 	{"History_Items", historyItems},
 	{"Authenticate", authenticate},
 	{"Directory", directory},
+	{"Seed_KeepsBalances", seedKeepsBalances},
 }
 
-// AC1: a debit above the balance returns ErrInsufficientFunds and writes nothing.
 func insufficientFundsNoWrites(t *testing.T, e *env) {
 	e.topUp(stuA, 1_000)
 	transfer := command{op: wallet.OpTransfer, user: stuA, to: stuB, key: e.key(), amount: 1_500}
@@ -47,7 +47,6 @@ func insufficientFundsNoWrites(t *testing.T, e *env) {
 	e.rejects(e.svc, transfer, wallet.ErrInsufficientFunds)
 	e.rejects(e.svc, pay, wallet.ErrInsufficientFunds)
 
-	// No record was stored, so the same key runs again once the money is there.
 	e.topUp(stuA, 1_000)
 	r := e.must(transfer)
 	if r.Replayed || r.Balance != 500 {
@@ -55,7 +54,6 @@ func insufficientFundsNoWrites(t *testing.T, e *env) {
 	}
 }
 
-// AC2: the same key and payload return the stored result and move no money.
 func idempotencyReplay(t *testing.T, e *env) {
 	e.topUp(stuA, 10_000)
 	for _, c := range []command{
@@ -67,7 +65,7 @@ func idempotencyReplay(t *testing.T, e *env) {
 		if first.Replayed || first.TransactionID == "" {
 			t.Errorf("%s first call: got %+v", c.op, first)
 		}
-		e.topUp(stuA, 1) // the stored balance, not the current one, comes back
+		e.topUp(stuA, 1)
 		before := e.snap()
 		again := e.must(c)
 		want := wallet.Receipt{TransactionID: first.TransactionID, Balance: first.Balance, Replayed: true}
@@ -78,7 +76,6 @@ func idempotencyReplay(t *testing.T, e *env) {
 	}
 }
 
-// AC3: the same key with any other payload is a conflict, checked before every payload rule.
 func idempotencyConflict(t *testing.T, e *env) {
 	e.topUp(stuA, 10_000)
 	k := e.key()
@@ -100,7 +97,6 @@ func idempotencyConflict(t *testing.T, e *env) {
 	}
 }
 
-// AC4: keys are scoped per user.
 func idempotencyScopedPerUser(t *testing.T, e *env) {
 	e.topUp(stuA, 5_000)
 	e.topUp(stuB, 5_000)
@@ -123,7 +119,6 @@ func idempotencyScopedPerUser(t *testing.T, e *env) {
 	}
 }
 
-// AC5: a failed credit after the debit rolls back the debit, the entries and the record.
 func forcedCreditFailureRollsBack(t *testing.T, e *env) {
 	e.topUp(stuA, 5_000)
 	for _, c := range []command{
@@ -141,7 +136,6 @@ func forcedCreditFailureRollsBack(t *testing.T, e *env) {
 	}
 }
 
-// AC6: 500 seeded random operations keep every balance equal to its ledger and to a model.
 func randomOperationsLedgerBalanced(t *testing.T, e *env) {
 	rng := rand.New(rand.NewPCG(2026, 1130))
 	students := []wallet.AccountID{stuA, stuB, stuC}
@@ -220,8 +214,6 @@ func randomOperationsLedgerBalanced(t *testing.T, e *env) {
 			fails(i, e.failing, c, ErrForcedCredit)
 		}
 
-		// One snapshot per operation serves the ledger check, the model
-		// check and, for an operation that must not write, the no-write check.
 		cur := e.snap()
 		CheckState(t, cur)
 		for id, b := range balances(cur) {
@@ -242,7 +234,6 @@ func randomOperationsLedgerBalanced(t *testing.T, e *env) {
 	}
 }
 
-// AC7: amount, self transfer, counterparty kind and caller kind rules.
 func validation(t *testing.T, e *env) {
 	e.topUp(stuA, 10_000)
 	for _, tc := range []struct {
@@ -275,11 +266,9 @@ func validation(t *testing.T, e *env) {
 			e.rejects(e.svc, tc.c, tc.want)
 		})
 	}
-	// The largest amount is allowed.
 	e.must(command{op: wallet.OpTopUp, user: stuB, key: e.key(), amount: wallet.MaxAmount})
 }
 
-// AC8: hostile ids and keys get the same answer on every adapter and never reach the store.
 func hostileInputs(t *testing.T, e *env) {
 	e.topUp(stuA, 10_000)
 	rec := &recorder{Store: e.h.Store}
@@ -314,10 +303,9 @@ func hostileInputs(t *testing.T, e *env) {
 		}
 	}
 
-	// The longest valid key works, so the limit is not off by one.
-	long := wallet.IdempotencyKey(strings.Repeat("k", 255))
+	long := wallet.IdempotencyKey(strings.Repeat("k", wallet.MaxIdempotencyKeyLen))
 	if _, err := svc.TopUp(ctx, wallet.TopUp{User: stuA, Key: long, Amount: 1}); err != nil {
-		t.Errorf("255-byte key: %v", err)
+		t.Errorf("%d-byte key: %v", wallet.MaxIdempotencyKeyLen, err)
 	}
 
 	for _, s := range rec.seen {
@@ -332,9 +320,8 @@ func hostileInputs(t *testing.T, e *env) {
 	}
 }
 
-// AC9: following the cursor in pages of 50 walks the full history once, newest first.
 func historyPaging(t *testing.T, e *env) {
-	e.clock.every = 3 // equal timestamps, so the entry id must break ties
+	e.clock.callsPerTick = 3
 	ctx := context.Background()
 	for _, tc := range []struct {
 		user  wallet.AccountID
@@ -385,7 +372,6 @@ func historyPaging(t *testing.T, e *env) {
 	}
 }
 
-// History items carry the type, the signed amount and the counterparty.
 func historyItems(t *testing.T, e *env) {
 	top := e.topUp(stuA, 5_000)
 	tr := e.must(command{op: wallet.OpTransfer, user: stuA, to: stuB, key: e.key(), amount: 1_500})
@@ -432,7 +418,6 @@ func authenticate(t *testing.T, e *env) {
 	if err != nil || a.ID != stuB || a.Kind != wallet.KindUser || a.Name != "Demo Student B" {
 		t.Errorf("Authenticate(stu-002): %+v, %v", a, err)
 	}
-	// Only students sign in, so only students read history or the directory.
 	for _, id := range []wallet.AccountID{canteen, water, "stu-999", ""} {
 		if _, err := e.svc.Authenticate(ctx, id); !errors.Is(err, wallet.ErrUnauthenticated) {
 			t.Errorf("Authenticate(%q): got %v, want unauthenticated", id, err)
@@ -463,4 +448,31 @@ func directory(t *testing.T, e *env) {
 
 func others(ids []wallet.AccountID, not wallet.AccountID) []wallet.AccountID {
 	return slices.DeleteFunc(slices.Clone(ids), func(id wallet.AccountID) bool { return id == not })
+}
+
+func seedKeepsBalances(t *testing.T, e *env) {
+	e.topUp(stuA, 2_500)
+	renamed := append([]wallet.Account(nil), wallet.SeedAccounts...)
+	renamed[0].Name = "Renamed Student A"
+	for _, accounts := range [][]wallet.Account{wallet.SeedAccounts, renamed} {
+		if err := e.h.Store.Seed(context.Background(), accounts); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	got := e.snap()
+	if len(got.Accounts) != len(wallet.SeedAccounts) {
+		t.Errorf("%d accounts after seeding again, want %d", len(got.Accounts), len(wallet.SeedAccounts))
+	}
+	for _, a := range got.Accounts {
+		want := wallet.Satang(0)
+		if a.ID == stuA {
+			want = 2_500
+		}
+		if a.Balance != want {
+			t.Errorf("%s balance %d after seeding again, want %d", a.ID, a.Balance, want)
+		}
+	}
+	if a, err := e.svc.Authenticate(context.Background(), stuA); err != nil || a.Name != "Renamed Student A" {
+		t.Errorf("seed did not update the name: %+v, %v", a, err)
+	}
 }

@@ -1,6 +1,3 @@
-// Package storetest is the shared rule suite for every adapter of the wallet
-// store port, plus the helpers the suite uses: CheckLedger, the FailCredit
-// decorator and a recording store.
 package storetest
 
 import (
@@ -28,11 +25,8 @@ type Harness struct {
 	Snapshot func(context.Context) (State, error)
 }
 
-// ErrForcedCredit is the error FailCredit returns from the credit leg.
 var ErrForcedCredit = errors.New("storetest: forced credit failure")
 
-// FailCredit wraps a Store and fails the second Post of every transaction,
-// the credit leg, after the debit is already written in the transaction.
 type FailCredit struct{ wallet.Store }
 
 func (f FailCredit) InTx(ctx context.Context, fn func(wallet.Tx) error) error {
@@ -47,12 +41,14 @@ type failCreditTx struct {
 func (t *failCreditTx) Post(ctx context.Context, e wallet.Entry) (wallet.Satang, error) {
 	t.posts++
 	if t.posts == 2 {
+		if e.Amount <= 0 {
+			return 0, fmt.Errorf("storetest: second post %+v is not the credit leg", e)
+		}
 		return 0, ErrForcedCredit
 	}
 	return t.Tx.Post(ctx, e)
 }
 
-// CheckLedger reads a snapshot of h and checks it with CheckState.
 func CheckLedger(t testing.TB, h Harness) {
 	t.Helper()
 	s, err := h.Snapshot(context.Background())
@@ -62,10 +58,6 @@ func CheckLedger(t testing.TB, h Harness) {
 	CheckState(t, s)
 }
 
-// CheckState fails t unless every balance equals the sum of its entries and
-// is not negative, every entry has the sign and counterparty its type
-// requires, a top up has one leg, and every other transaction has exactly
-// two legs that sum to 0.
 func CheckState(t testing.TB, s State) {
 	t.Helper()
 	sums := map[wallet.AccountID]wallet.Satang{}
@@ -102,7 +94,6 @@ func CheckState(t testing.TB, s State) {
 	}
 }
 
-// entryShapeOK mirrors the CHECK constraints on ledger_entries in docs/design.md section 2.
 func entryShapeOK(e wallet.Entry) bool {
 	switch e.Type {
 	case wallet.EntryTopUp:
@@ -126,20 +117,18 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 	}
 }
 
-// clock advances one millisecond every `every` calls, so every > 1 gives
-// equal timestamps to consecutive movements.
 type clock struct {
-	mu    sync.Mutex
-	now   time.Time
-	calls int
-	every int
+	mu           sync.Mutex
+	now          time.Time
+	calls        int
+	callsPerTick int
 }
 
 func (c *clock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.calls++
-	if c.calls%c.every == 0 {
+	if c.calls%c.callsPerTick == 0 {
 		c.now = c.now.Add(time.Millisecond)
 	}
 	return c.now
@@ -161,7 +150,7 @@ func setup(t *testing.T, h Harness) *env {
 	if err := h.Store.Seed(context.Background(), wallet.SeedAccounts); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	clk := &clock{now: time.Date(2026, 11, 30, 3, 0, 0, 0, time.UTC), every: 1}
+	clk := &clock{now: time.Date(2026, 11, 30, 3, 0, 0, 0, time.UTC), callsPerTick: 1}
 	t.Cleanup(func() { CheckLedger(t, h) })
 	return &env{
 		t:       t,
@@ -173,7 +162,6 @@ func setup(t *testing.T, h Harness) *env {
 	}
 }
 
-// with returns a copy of e that reports to t and shares e's store, clock and keys.
 func (e *env) with(t *testing.T) *env {
 	c := *e
 	c.t = t
@@ -202,7 +190,6 @@ func balances(s State) map[wallet.AccountID]wallet.Satang {
 	return out
 }
 
-// sameState fails unless balances, the entry count and the record count are unchanged.
 func (e *env) sameState(before State) {
 	e.t.Helper()
 	unchanged(e.t, before, e.snap())
@@ -224,7 +211,6 @@ func unchanged(t testing.TB, before, after State) {
 	}
 }
 
-// command is one money-moving request in a shape every rule test can build.
 type command struct {
 	op     wallet.Operation
 	user   wallet.AccountID
@@ -260,7 +246,6 @@ func (e *env) topUp(user wallet.AccountID, amount wallet.Satang) wallet.Receipt 
 	return e.must(command{op: wallet.OpTopUp, user: user, key: e.key(), amount: amount})
 }
 
-// rejects runs c on svc, wants an error that matches want, and wants no write.
 func (e *env) rejects(svc *wallet.Service, c command, want error) {
 	e.t.Helper()
 	before := e.snap()
@@ -271,7 +256,6 @@ func (e *env) rejects(svc *wallet.Service, c command, want error) {
 	e.sameState(before)
 }
 
-// recorder wraps a Store and records every id and key passed to any method.
 type recorder struct {
 	wallet.Store
 	mu   sync.Mutex

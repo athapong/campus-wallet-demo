@@ -1,6 +1,3 @@
-// Package memstore is the in-memory fake of the wallet store port. One mutex
-// serialises every transaction, and a transaction works on a copy of the state
-// that replaces the state only on commit.
 package memstore
 
 import (
@@ -31,8 +28,8 @@ type state struct {
 	records  map[recordKey]wallet.IdempotencyRecord
 }
 
-// clone copies the maps, and clips entries so an append on the copy never
-// writes into the committed backing array.
+// clone clips entries so an append on the copy never writes into the
+// committed backing array.
 func (s state) clone() state {
 	return state{
 		accounts: maps.Clone(s.accounts),
@@ -103,7 +100,6 @@ func (s *Store) History(_ context.Context, id wallet.AccountID, limit int, befor
 
 func (r row) pos() wallet.Cursor { return wallet.Cursor{CreatedAt: r.CreatedAt, EntryID: r.id} }
 
-// comparePos orders history positions oldest first: by time, then by entry id.
 func comparePos(a, b wallet.Cursor) int {
 	return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.EntryID, b.EntryID))
 }

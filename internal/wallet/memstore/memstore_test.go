@@ -15,7 +15,6 @@ func TestRules(t *testing.T) {
 	})
 }
 
-// snapshot reads the committed state directly, not through the port.
 func (s *Store) snapshot(ctx context.Context) (storetest.State, error) {
 	accounts, err := s.Accounts(ctx)
 	if err != nil {

@@ -82,15 +82,13 @@ func (s *Service) Directory(ctx context.Context, user AccountID) ([]Account, err
 
 var idPattern = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
 
-// validID reports whether id has the shape of an account id. No id of another
-// shape exists, so it never needs to reach the store.
 func validID(id AccountID) bool { return idPattern.MatchString(string(id)) }
 
 func checkKey(k IdempotencyKey) error {
 	if k == "" {
 		return ErrMissingIdempotencyKey
 	}
-	if len(k) > 255 || !utf8.ValidString(string(k)) || strings.ContainsFunc(string(k), unicode.IsControl) {
+	if len(k) > MaxIdempotencyKeyLen || !utf8.ValidString(string(k)) || strings.ContainsFunc(string(k), unicode.IsControl) {
 		return ErrInvalidRequest
 	}
 	return nil
@@ -100,12 +98,10 @@ type command struct {
 	op           Operation
 	user         AccountID
 	key          IdempotencyKey
-	counterparty AccountID // empty for a top up
+	counterparty AccountID
 	amount       Satang
 }
 
-// specs holds what differs between the two-leg operations. A top up has one
-// credit leg and no counterparty.
 var specs = map[Operation]struct {
 	payees  []AccountKind
 	out, in EntryType
@@ -121,8 +117,6 @@ func (s *Service) execute(ctx context.Context, c command) (Receipt, error) {
 	if err := checkKey(c.key); err != nil {
 		return Receipt{}, err
 	}
-	// A counterparty of another shape cannot exist, so it is not locked and
-	// plan later rejects it as not found.
 	ids := []AccountID{c.user}
 	if validID(c.counterparty) && c.counterparty != c.user {
 		ids = append(ids, c.counterparty)
@@ -136,8 +130,6 @@ func (s *Service) execute(ctx context.Context, c command) (Receipt, error) {
 		if payer, ok := locked[c.user]; !ok || payer.Kind != KindUser {
 			return ErrUnauthenticated
 		}
-		// The key is checked before every payload rule, so any reuse with
-		// another payload is a conflict, whatever else is wrong with it.
 		rec, found, err := tx.Idempotency(ctx, c.user, c.key)
 		if err != nil {
 			return err
@@ -177,8 +169,6 @@ func (s *Service) execute(ctx context.Context, c command) (Receipt, error) {
 	return receipt, nil
 }
 
-// plan applies the payload rules to the locked accounts and returns the
-// entries of transaction id at time at, the debit first. It is pure.
 func plan(c command, locked map[AccountID]Account, id string, at time.Time) ([]Entry, error) {
 	if c.amount <= 0 || c.amount > MaxAmount {
 		return nil, ErrInvalidAmount
