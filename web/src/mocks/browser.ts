@@ -5,7 +5,6 @@ import { handlers } from './handlers.ts';
 const hours = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 const party = (id: string) => findAccount(id) ?? null;
 
-// Demo data for the UI walk: stu-001 starts at ฿ 12,450.00 with enough history to page.
 function seedDemo(): void {
   const recent: WireTransaction[] = [
     { id: 'demo-1', type: 'transfer_in', amount: 150000, counterparty: party('stu-002'), created_at: hours(1) },

@@ -1,6 +1,3 @@
-// In-memory stand-in for the Go API, shaped exactly like the wire contract in docs/brief.md.
-// Tests and `npm run dev:mock` share it. It is a test double, not the source of any rule.
-
 import type { AccountKind, TransactionType } from '../api/types.ts';
 import { MAX_AMOUNT } from '../money.ts';
 
@@ -36,7 +33,7 @@ export function findAccount(id: string): WireAccount | undefined {
 
 class MockDb {
   private balances = new Map<string, number>();
-  private history = new Map<string, WireTransaction[]>(); // newest first
+  private history = new Map<string, WireTransaction[]>();
   private records = new Map<string, { fingerprint: string; response: MockResponse }>();
   private nextId = 1;
 
@@ -47,13 +44,11 @@ class MockDb {
     this.nextId = 1;
   }
 
-  // Test setup: give a user a balance and a history (newest first), without ledger checks.
   seed(userId: string, state: { balance?: number; history?: WireTransaction[] }): void {
     if (state.balance !== undefined) this.balances.set(userId, state.balance);
     if (state.history) this.history.set(userId, [...state.history]);
   }
 
-  // The caller from X-User-ID: only seeded students sign in.
   authenticate(id: string | null): WireAccount | null {
     const account = id === null ? undefined : findAccount(id);
     return account?.kind === 'user' ? account : null;
@@ -67,7 +62,6 @@ class MockDb {
     return { items: accounts.filter((a) => a.id !== userId) };
   }
 
-  // The cursor is the id of the last item on the page, opaque to the client.
   page(userId: string, limit: number, before: string | null): MockResponse {
     const all = this.history.get(userId) ?? [];
     let start = 0;

@@ -1,4 +1,3 @@
-// Placeholder. P5 replaces this screen.
 export function TopUp() {
   return (
     <section className="panel">

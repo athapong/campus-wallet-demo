@@ -1,6 +1,5 @@
 import { currentUser } from '../api/client.ts';
 
-// Placeholder: the brief puts every setting out of scope. It shows who this tab acts as.
 export function Settings() {
   return (
     <section className="panel">

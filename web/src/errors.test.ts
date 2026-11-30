@@ -4,7 +4,6 @@ import { ApiError, type IdempotencyKey, type Satang } from './api/types.ts';
 import { db } from './mocks/db.ts';
 import { errorMessage } from './errors.ts';
 
-// The error table in docs/brief.md.
 const briefCodes = [
   'invalid_request',
   'invalid_amount',

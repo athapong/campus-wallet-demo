@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
-import { postTopup, postTransfer } from '../api/client.ts';
+import { getWallet, postTopup, postTransfer } from '../api/client.ts';
 import { useWallet } from '../api/queries.ts';
 import type { IdempotencyKey, Satang } from '../api/types.ts';
 import { db } from '../mocks/db.ts';
@@ -73,6 +73,28 @@ describe('ConfirmStep', () => {
     await waitFor(() => expect(topups).toHaveLength(2));
 
     expect(keysOf(topups)[0]).not.toBe(keysOf(topups)[1]);
+  });
+
+  it('sends the payload the step opened with, even if the caller passes a new one', async () => {
+    const topups = recordRequests('/api/topups');
+    const user = userEvent.setup();
+    const step = (amount: number) => (
+      <ConfirmStep
+        title="ยืนยันการเติมเงิน"
+        submit={(key) => postTopup(key, { amount: amount as Satang })}
+        onDone={() => {}}
+        onCancel={() => {}}
+      >
+        <p>เติมเงิน</p>
+      </ConfirmStep>
+    );
+    const { rerender } = renderWithProviders(step(50000));
+    rerender(step(99900));
+
+    await user.click(screen.getByRole('button', { name: 'ยืนยัน' }));
+
+    await waitFor(() => expect(topups).toHaveLength(1));
+    expect((await getWallet()).balance).toBe(50000);
   });
 
   it('shows the Thai message for insufficient_funds', async () => {

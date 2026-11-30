@@ -7,7 +7,6 @@ const labels: Record<TransactionType, string> = {
   payment: 'จ่ายเงิน',
 };
 
-// A payment to a biller is a bill payment (จ่ายบิล); every other label comes from the type.
 export function transactionLabel(t: Transaction): string {
   return t.type === 'payment' && t.counterparty?.kind === 'biller' ? 'จ่ายบิล' : labels[t.type];
 }
@@ -22,7 +21,6 @@ const date = new Intl.DateTimeFormat('th-TH-u-ca-gregory', {
   year: 'numeric',
 });
 
-// Bangkok time: "10:24" for today, "26 พ.ย. 2026 22:30" for an older entry.
 export function formatTime(iso: string, now: Date = new Date()): string {
   const at = new Date(iso);
   const time = clock.format(at);

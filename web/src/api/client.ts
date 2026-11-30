@@ -11,13 +11,10 @@ import {
   type Wallet,
 } from './types.ts';
 
-// Every call goes to relative /api, which Vite (dev) and nginx (container) proxy to the Go API.
-
 const DEFAULT_USER = 'stu-001';
 const USER_STORAGE_KEY = 'cw.user';
 const ACCOUNT_ID = /^[a-z0-9-]{1,64}$/;
 
-// The current user for this browser tab: `?as=<id>` sets it and sessionStorage keeps it across navigation.
 export function currentUser(): string {
   const fromUrl = new URLSearchParams(window.location.search).get('as');
   if (fromUrl !== null && ACCOUNT_ID.test(fromUrl)) {
@@ -94,17 +91,13 @@ export function postPayment(key: IdempotencyKey, body: { payeeId: string; amount
   });
 }
 
-// Parsers for the wire format. A response that does not match the contract is an "internal" error.
-
 function parseTransaction(json: unknown): Transaction {
   const o = record(json);
-  return {
-    id: string(o.id),
-    type: oneOf(o.type, transactionTypes),
-    amount: satang(o.amount),
-    counterparty: o.counterparty === null ? null : parseCounterparty(o.counterparty),
-    createdAt: string(o.created_at),
-  };
+  const base = { id: string(o.id), amount: satang(o.amount), createdAt: string(o.created_at) };
+  const type = oneOf(o.type, transactionTypes);
+  if (type !== 'topup') return { ...base, type, counterparty: parseCounterparty(o.counterparty) };
+  if (o.counterparty !== null) throw malformed();
+  return { ...base, type, counterparty: null };
 }
 
 function parseCounterparty(json: unknown): Counterparty {

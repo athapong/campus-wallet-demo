@@ -8,7 +8,6 @@ import { Settings } from './screens/Settings.tsx';
 import { TopUp } from './screens/TopUp.tsx';
 import { Transfer } from './screens/Transfer.tsx';
 
-// Every route in the app. The ones with a tab label appear in the bottom navigation, in this order.
 const routes: { path: string; element: ReactElement; tab?: string }[] = [
   { path: '/', element: <Home />, tab: 'หน้าหลัก' },
   { path: '/topup', element: <TopUp /> },

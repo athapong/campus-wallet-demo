@@ -317,7 +317,6 @@ p {
   font-weight: 700;
 }
 
-/* Forms and results, shared by the Top up, Transfer and Scan screens. */
 .field {
   display: grid;
   gap: 6px;

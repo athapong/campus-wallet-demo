@@ -1,4 +1,3 @@
-// Placeholder. P6 replaces this screen.
 export function Scan() {
   return (
     <section className="panel">

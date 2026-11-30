@@ -15,7 +15,6 @@ export function useRecentTransactions() {
   });
 }
 
-// Pages of 50 that follow next_before until the API returns null, so the user can reach the full list.
 export function useHistory() {
   return useInfiniteQuery({
     queryKey: ['transactions', 'history'],
@@ -30,7 +29,6 @@ export function useDirectory() {
   return useQuery({ queryKey: ['directory'], queryFn: getDirectory });
 }
 
-// After any money movement the balance and every transaction list are stale.
 export function invalidateAfterMovement(queryClient: QueryClient): Promise<unknown> {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ['wallet'] }),

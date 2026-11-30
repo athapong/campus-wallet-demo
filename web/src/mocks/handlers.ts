@@ -1,8 +1,6 @@
 import { http, HttpResponse, type DefaultBodyType } from 'msw';
 import { db, fail, type MockResponse } from './db.ts';
 
-// Mirrors the HTTP check order in docs/design.md section 6.
-
 const json = (r: MockResponse) =>
   HttpResponse.json(r.body as DefaultBodyType, {
     status: r.status,

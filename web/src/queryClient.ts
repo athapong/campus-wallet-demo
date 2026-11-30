@@ -1,7 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { ApiError } from './api/types.ts';
 
-// Reads retry only when the request never reached the API. An answer from the API is final.
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {

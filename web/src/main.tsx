@@ -7,7 +7,6 @@ import './index.css';
 import { createQueryClient } from './queryClient.ts';
 
 async function start() {
-  // `npm run dev:mock` serves the API from an MSW worker. Other modes never load the mock.
   if (import.meta.env.MODE === 'mock') {
     const { startMockApi } = await import('./mocks/browser.ts');
     await startMockApi();

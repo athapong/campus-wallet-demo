@@ -8,7 +8,6 @@ export function account(id: string): WireAccount {
 
 let seq = 0;
 
-// A history item in the wire format. Defaults to a top up of 500 baht.
 export function wireTx(fields: Partial<WireTransaction> = {}): WireTransaction {
   seq += 1;
   return {

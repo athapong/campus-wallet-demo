@@ -9,7 +9,7 @@ import { History } from './History.tsx';
 
 describe('History', () => {
   beforeEach(() => {
-    // Noon in Bangkok on 27 Nov 2026. Only Date is faked, so MSW and user-event keep real timers.
+    // user-event awaits a real setTimeout between actions, so faking timers beyond Date hangs it.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-27T05:00:00Z'));
   });
@@ -25,7 +25,6 @@ describe('History', () => {
           counterparty: account('stu-002'),
           created_at: '2026-11-27T02:00:00Z',
         }),
-        // 17:30 UTC on 26 Nov is 00:30 on 27 Nov in Bangkok, so it is today.
         wireTx({
           type: 'transfer_out',
           amount: -20000,
@@ -76,7 +75,6 @@ describe('History', () => {
   });
 
   it('pages through 120 entries by next_before until ดูเพิ่มเติม disappears', async () => {
-    // Amount i+1 satang makes every row unique: +฿ 1.20 is the newest, +฿ 0.01 the oldest.
     const history = Array.from({ length: 120 }, (_, i) => wireTx({ amount: 120 - i }));
     db.seed('stu-001', { history });
     const requests = recordRequests('/api/transactions');

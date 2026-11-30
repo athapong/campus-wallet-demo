@@ -2,7 +2,6 @@ import type { Transaction } from '../api/types.ts';
 import { formatSignedBaht } from '../money.ts';
 import { formatTime, transactionLabel } from '../transactions.ts';
 
-// One list for Home and History. labelledBy names the list after its heading.
 export function TransactionList({ items, labelledBy }: { items: Transaction[]; labelledBy: string }) {
   if (items.length === 0) return <p className="empty">ยังไม่มีรายการ</p>;
   const now = new Date();
