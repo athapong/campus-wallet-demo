@@ -75,6 +75,19 @@ func (s *Service) execute(ctx context.Context, c command) (Receipt, error) {
 		if payer, ok := locked[c.user]; !ok || payer.Kind != KindUser {
 			return ErrUnauthenticated
 		}
+		// The key is checked before every payload rule, so any reuse with
+		// another payload is a conflict, whatever else is wrong with it.
+		rec, found, err := tx.Idempotency(ctx, c.user, c.key)
+		if err != nil {
+			return err
+		}
+		if found {
+			if rec.Operation != c.op || rec.Counterparty != c.counterparty || rec.Amount != c.amount {
+				return ErrIdempotencyConflict
+			}
+			receipt = Receipt{TransactionID: rec.TransactionID, Balance: rec.Balance, Replayed: true}
+			return nil
+		}
 		entries, err := plan(c, locked, s.newID(), s.now().UTC().Truncate(time.Microsecond))
 		if err != nil {
 			return err
