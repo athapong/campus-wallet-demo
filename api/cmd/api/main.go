@@ -17,11 +17,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"campuswallet/api/internal/httpapi"
+	"campuswallet/api/internal/wallet"
 )
 
 const (
 	listenAddr      = ":8080"
 	shutdownTimeout = 10 * time.Second
+	migrateTimeout  = time.Minute
 )
 
 func main() {
@@ -44,6 +46,14 @@ func run() error {
 		return fmt.Errorf("database pool: %w", err)
 	}
 	defer pool.Close()
+
+	migrateCtx, cancelMigrate := context.WithTimeout(ctx, migrateTimeout)
+	err = wallet.Migrate(migrateCtx, pool)
+	cancelMigrate()
+	if err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	slog.Info("database migrated and seeded")
 
 	srv := &http.Server{
 		Addr:              listenAddr,
