@@ -1,67 +1,90 @@
 # Campus Wallet: agent instructions
 
-`docs/brief.md` is the source of truth for scope, rules and the API contract. This is a sandbox with **simulated funds only**. Never connect it to real payment systems, real users or production data.
+`docs/brief.md` is the source of truth for scope, rules, architecture and the API contract. This is a sandbox with **simulated funds only**. Never connect it to real payment systems, real users or production data.
 
-## Workflow
+## Workflow: Decide, Specify, Build, Verify
 
-Use the `pstack-skill` skill for all engineering work in this repository. The overrides below take precedence over its playbook defaults.
+Work runs in four stages with two human gates. Each stage has a project skill, so the operator starts it with one short command. The engineering method inside every stage is pstack: read `.claude/skills/poteto-mode/SKILL.md` in full at the start of a session and follow it, with the overrides in "pstack in this repository" below. Those overrides take precedence over pstack's own defaults.
 
-1. **Design and refine before code.** Design every layer: data model, Go backend, React frontend, Docker Compose and CI. Then challenge the design and settle open product questions with the operator.
-2. **Gate 1: stop after the plan.** Write the multi-phase plan, then stop and wait. Do not create Jira tickets or write application code until the operator says "go" in so many words.
-3. **Tickets.** After "go", create one Jira Story per planned PR unit in project **CEA** on `athapong.atlassian.net`. This is the only Jira project you may touch. Never touch any other Jira project (including SCRUM) or Confluence, and never use destructive Jira operations.
-4. **Parallel build in sub-sessions.** Use the Autopilot-stack playbook only. Never use Autopilot-full or Shipping. Each ticket's owner is a **separate Claude Code session** (a sub-session in its own worktree and branch), not a subagent inside this session, so the operator can watch and steer each one on its own.
-   - Start every sub-session on the same model and effort as this session.
-   - Brief each sub-session with its ticket key, its part of the plan, and these rules: follow CLAUDE.md, use the Feature playbook, write tests first, verify on the real app, capture evidence and attach it to the Jira ticket (see "Evidence and Jira"), open a draft PR, and never merge.
-   - This session stays the coordinator. It tracks every sub-session, reviews each diff, runs an independent verification per PR, and babysits CI.
-   - If this environment cannot start sessions, stop and tell the operator. Do not fall back to subagents silently.
-5. **Pull requests.** Open every PR as a **draft**. This overrides the "never as a draft" default in the Opening a PR playbook.
-6. **Gate 2: never merge.** A human approves and merges every PR. Deploys happen only through CI after a human merges. Never deploy from the agent.
-   - Merge protocol, learned in rehearsal R1: the operator merges **one PR at a time** and never with `--delete-branch`.
-   - Before each merge, the coordinator retargets the PRs stacked on the last merged PR to `main`, closes and reopens each one to get fresh CI against `main`, and confirms that the next PR's base is `main` and its CI is green.
-   - The coordinator deletes feature branches only after the last merge.
-   - The deploy PR merges **last**, so the first deploy ships the whole app.
-7. **Stage stop point.** When the operator asks for a stage checkpoint, stop when every PR except the deploy PR is merged. Then write a handoff note to `$EVIDENCE_DIR/stage-handoff.md` (see "Evidence and Jira") covering the PR left to merge, its diff summary, the evidence links, and the exact commands for the live part. Do not merge it.
-8. **Checkpoints.** Tag the commit on `main` at each milestone with a lightweight local tag `<round>/cp-<step>` (for example `r2/cp-gate1`, `r2/cp-p3-merged`), and record each tag in the timeline. Push tags only when the operator asks.
+| Stage | Command | Agent | Human |
+|---|---|---|---|
+| 1 Decide | `/cw-decide` | Drafts backlog options from the brief (`docs/backlog.md`) | Picks the scope |
+| 2 Specify | `/cw-specify` | Designs every layer, asks product questions, writes the multi-phase plan, then presents it in Plan Mode | **Gate 1:** approves the plan |
+| 3a Tickets | `/cw-go` | Creates one Jira Story per planned PR in CEA via MCP, then starts one owner sub-session per ready ticket | Types `/cw-go` again for each next wave |
+| 3b Build | `/cw-ticket <KEY>` (owner sub-session) | Pulls the ticket via MCP, plans it in Plan Mode, tests first, builds in small steps, reviews its own diff, captures evidence per AC, opens a draft PR | Approves each ticket plan; reads the diff |
+| 4a Verify | `/cw-verify <KEY>` | Runs the independent `ac-verifier` agent and posts its verdict to Jira | Checks the evidence in Jira and writes the human verification comment |
+| 4b Merge | `/cw-merged <PR>` | Retargets stacked PRs, reruns CI, moves the ticket to Done, names the next PR | **Gate 2:** reads the diff and merges one PR at a time |
+| 4c Release | `/cw-release` | Watches the deploy, smoke-tests, walks the deployed UI, writes the release summary | Runs the held-out judge |
+
+### Gates
+
+- **Gate 1.** After the plan, stop. Do not create Jira tickets, branches or application code until the operator approves the plan in Plan Mode or types "go" in so many words.
+- **Ticket plan.** Every owner plans its ticket in Plan Mode and waits for the operator to approve it before writing code.
+- **Gate 2.** Never merge. A human approves and merges every PR. Deploys happen only through CI after a human merge. Never deploy from the agent.
+  - The operator merges **one PR at a time** and never with `--delete-branch` (lesson from rehearsal R1, where back-to-back merges closed stacked PRs).
+  - Before each merge, the coordinator retargets the PRs stacked on the last merged PR to `main`, closes and reopens each one to get fresh CI, and confirms that the next PR's base is `main` and its CI is green.
+  - The coordinator deletes feature branches only after the last merge.
+  - The deploy PR merges **last**, so the first deploy ships the whole app.
+- **Ready to merge** needs all five: CI green at the head, evidence attached in Jira, the owner's AC coverage comment, a PASS from `ac-verifier` at that head, and the human verification comment in Jira. The coordinator never calls a PR ready to merge while any one is missing.
+
+### Sessions
+
+- The session that runs `/cw-specify` and `/cw-go` is the **coordinator**. It tracks every sub-session, reviews each diff, runs verification and babysits CI. It never writes application code.
+- Each ticket's owner is a **separate Claude Code session** in its own worktree and branch (`claude/<key>-<slug>`), started on the same model and effort as the coordinator, so the operator can watch and steer each one. If this environment cannot start sessions, stop and tell the operator. Do not fall back to subagents silently.
+- A sub-session can only be started on a turn the operator typed. A turn woken by another session's report cannot start sessions, so the operator types `/cw-go` for each wave.
+
+### Recording markers
+
+The operator records the screen in segments. Make every segment easy to find and cut.
+- At the start of every stage, call the chapter tool (`mark_chapter`) with the segment id and stage, for example `V3 Tickets`, and append a `segment-start` row to `timeline.tsv`.
+- Print one line `REC <segment> <stage> <ticket or ->` when a stage starts and when it ends, so the operator can cut the video at that line.
+- Never present a replay or a rehearsal result as live.
+
+## pstack in this repository
+
+pstack (`.claude/skills/`, upstream `cursor/plugins` at `4d5593e`, MIT, see `.claude/pstack-LICENSE`) was written for Cursor. These overrides apply in so many words to every agent and sub-session, including any agent that reads `poteto-mode/worker.md`:
+
+1. **Draft PRs.** Open every PR as a draft (`gh pr create --draft`). This overrides "Open every PR ready for review, never as a draft" in `worker.md` and "Open PRs ready" in `playbooks/opening-a-pr.md`. A hook blocks non-draft PRs.
+2. **Playbooks.** Use Multi-phase plan, Feature, Autopilot-stack and Babysit. Never use Autopilot-full, Shipping, Worktree cleanup or Runtime forensics. Owners are Claude Code sub-sessions, not Cursor cloud agents.
+3. **Questions.** The coordinator may ask the operator product questions during `/cw-specify`. Owners use Plan Mode (EnterPlanMode, then ExitPlanMode) for the ticket plan approval. This overrides "Never call a tool that shows a person a question" in `worker.md` for those two cases only.
+4. **Models.** pstack's model slugs (`claude-opus-5-5-xhigh-fast` and similar) are Cursor slugs and the Agent tool rejects them. Every pstack role runs on `model: opus`. Panels (`arena`, `interrogate`, `swarm`) use three independent fresh-context Opus runs. Do not run `/setup-pstack`.
+5. **Missing Cursor tools.** `cursor-team-kit` is not installed. In place of `/deslop`, run `/simplify` on code and the `unslop` skill on prose. In place of `control-ui`, drive the Flutter web app with Claude in Chrome at 375×812. In place of `control-cli`, run the command and capture its output.
+6. **Babysit.** Never run `poteto-mode/scripts/watch-pr` (it installs packages inside the skill folder). Use `gh pr checks <n> --watch` and `gh pr view <n>`.
+7. **Decision trail.** Keep the `show-me-your-work` trail at `$EVIDENCE_DIR/<ticket>/decisions.tsv` (the coordinator uses `$EVIDENCE_DIR/coordinator/decisions.tsv`) with `.claude/skills/show-me-your-work/scripts/log.sh`.
 
 ## Evidence and Jira
 
-Every step leaves evidence that a person can check later, and every ticket shows that each acceptance criterion is covered.
+Every step leaves evidence that a person can check later, and every ticket shows how each acceptance criterion is proven. The `/cw-evidence` skill has the exact procedure.
 
-**Where evidence lives.** Write evidence outside the repository, under `$EVIDENCE_DIR`. The default is `~/cmu-roadshow-evidence/<round>/`, and the operator names the round (for example `r2`). Never commit evidence to the repository.
-- `<ticket>/commands.log`: every build, test, lint, smoke and CI command with its real output, appended with `tee`. Strip nothing except secrets.
-- `<ticket>/ui/`: screenshots named `<nn>-<screen>-<state>.png` and a `walk.md`.
-- `timeline.tsv` (the coordinator only): one row per event with columns `time	round	ticket	event	detail`. Events include gate reached or approved, sub-session started, PR opened, CI result, merge, deploy and checkpoint tag.
-- The pstack decision trail (`show-me-your-work`) goes in `<ticket>/decisions.tsv`.
+**Where evidence lives.** Outside the repository, under `$EVIDENCE_DIR`, default `~/cmu-roadshow-evidence/<round>/`. The operator names the round in `/cw-decide` (for example `r3`). Never commit evidence.
+- `<ticket>/commands.log`: every build, test, lint, smoke and CI command with its real output, appended with `tee -a`. Strip nothing except secrets.
+- `<ticket>/ui/`: screenshots `<nn>-<screen>-<state>.png`, GIF recordings `<ac>-<flow>.gif`, and `walk.md`.
+- `<ticket>/ac-map.md`: one row per acceptance criterion with its proof.
+- `<ticket>/verify/`: the `ac-verifier` output.
+- `timeline.tsv` (coordinator only): `time	round	ticket	event	detail`, one row per event (segment start, gate reached or approved, sub-session started, PR opened, CI result, verification, merge, deploy, checkpoint tag).
 
-**UI walk at every UI step.** After verifying any PR that changes the web app, and again after every deploy:
-- Drive the real app in a browser at 375×812.
-- Visit every screen the PR touches. Screenshot each state you exercised: normal, success, error (for example insufficient funds), and empty.
-- `walk.md` lists each step, the expected result and the observed result.
-- Summarise the walk in the PR body. The deploy walk covers every screen in the brief.
-
-**Jira, per ticket (project CEA only).**
-- **Status:** move the ticket to In Progress when its owner starts, to In Review when its draft PR opens, and to Done after the human merge. The coordinator does the last move.
-- **Attachments:** attach the test evidence to the ticket through **Claude in Chrome**: the key screenshots, plus `commands.log` or an excerpt of it. The Jira MCP connector cannot attach images. Use Chrome only on `athapong.atlassian.net` and only for ticket CEA work.
-- **Coverage comment:** after attaching, add a Jira comment that maps **every** acceptance criterion of the ticket to its evidence. Write one line per criterion: the criterion, the test name or command that proves it, the result (pass or fail, as observed), and the attachment that shows it. Name any criterion that is not covered and say why. Never claim a pass you did not observe.
-- **Before attaching:** check every screenshot and log for secrets (`.env.local` values, tokens, passwords) and leave out anything that shows one.
-
-**The coordinator** checks that each ticket has its attachments and a coverage comment covering every acceptance criterion before telling the operator that the PR is ready to merge.
+**Jira, per ticket (project CEA on `athapong.atlassian.net` only).**
+- Never touch another Jira project (including SCRUM) or Confluence. Never use destructive Jira operations.
+- **Status:** In Progress when the owner starts, In Review when its draft PR opens, Done after the human merge (the coordinator does the last move). If the workflow has no In Review status, keep In Progress and add the label `in-review`.
+- **Attachments:** attach key screenshots, the GIF of each UI flow and `commands.log` (or an excerpt) through **Claude in Chrome**, because the Jira connector cannot attach files. Use your own tab, never close another session's tab, and only use Chrome on `athapong.atlassian.net` for CEA work and on `localhost` for the app.
+- **AC coverage comment:** one line per acceptance criterion: the criterion, the test or command that proves it, the observed result, and the attachment that shows it. Name any criterion that is not covered and why. Never claim a pass you did not observe.
+- **Before attaching,** check every screenshot, GIF and log for secrets (`.env.local` values, tokens, passwords) and leave out anything that shows one.
 
 ## Hard limits
 
-- Never force-push, and never push to `main`.
-- Never run the worktree-cleanup or runtime-forensics playbooks on this machine.
-- Never run `npm install` inside `.claude/skills/`.
-- Local secrets live only in `.env.local`, which git ignores. Never create a `.env` file, never commit or force-add `.env.local`, and never print its values in output, logs or PR text. Add every new variable to `.env.example` with a placeholder value. On the demo machine a safety plugin blocks agents from reading or editing every `.env*` file, so ask the operator to add the variable by hand, giving its name and placeholder value.
+- Never push to `main`, never merge, never mark a PR ready for review. Never force-push, except `git push --force-with-lease` on your own feature branch when a restack needs it. Hooks enforce these.
+- Never run `npm install`, `bun install` or similar inside `.claude/skills/`.
+- Local secrets live only in `.env.local`, which git ignores. Never create a `.env` file, never commit or force-add `.env.local`, and never print its values. Add every new variable to `.env.example` with a placeholder. A safety plugin blocks agents from reading or editing any `.env*` file, so ask the operator to add the variable by hand, giving its name and placeholder value.
 - Never weaken, skip or delete a test assertion to make a test pass. Report the exact command output, including failures.
 
 ## Engineering rules
 
-- Money is integer satang end to end. No floating point for money anywhere.
-- Keep business rules out of HTTP handlers and SQL adapters. All money movement (top-up, transfer, payment) goes through one core that owns the rules in the brief.
-- Prove the four rules in the brief with automated tests that run against real PostgreSQL, not only mocks.
+- Money is integer satang end to end, in Go, SQL and Dart. No floating point for money anywhere; format baht only at display time.
+- Follow the architecture in the brief: handlers and SQL adapters hold no business rules; one core owns every money rule and its store port with `InTx(ctx, fn) error`; an in-memory fake and a PostgreSQL adapter implement the port.
+- Prove the four rules with automated tests against real PostgreSQL, plus a forced credit failure that proves rollback.
+- Flutter web: call `SemanticsBinding.instance.ensureSemantics()` at startup and give every interactive widget a semantic label, so browser automation can find widgets and not only pixels.
+- `golangci-lint` v2 is installed. Run `golangci-lint run ./...`, `go vet ./...`, `go test -race ./...`, `flutter analyze` and `flutter test` before opening a PR, and make CI run them too.
 - Once the project has build, test and lint commands, list them in this file.
-- `golangci-lint` v2 is installed on the demo machine. Run `golangci-lint run ./...` before opening a PR, and make CI run it too.
 
 ## CI and deploy
 
@@ -69,5 +92,5 @@ Every step leaves evidence that a person can check later, and every ticket shows
 - Only the deploy job uses the self-hosted runner on the demo machine: `runs-on: [self-hosted, campus-wallet-demo]`, triggered by `push` to `main` (after a human merge) or `workflow_dispatch`.
 - The deploy job takes its configuration from the runner host: it copies `$HOME/.config/campus-wallet-demo/.env.local` into the checkout. Never put secrets in workflow files or repository secrets.
 - The deployed stack runs as Docker Compose project `campus-wallet-deploy` and owns host ports 8080 (API) and 3000 (web).
-- Several sub-sessions run at once on the same machine. Give each worktree's local test stack its own Compose project name and its own host ports, so stacks never collide with each other or with the deployed stack.
-
+- Several sub-sessions run at once on one machine. Give each worktree's local stack its own Compose project name and host ports, so stacks never collide with each other or with the deployed stack.
+- Tag the commit on `main` at each milestone with a lightweight local tag `<round>/cp-<step>` and record it in the timeline. Push tags only when the operator asks.

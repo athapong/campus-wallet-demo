@@ -4,7 +4,7 @@ Demo sandbox for the CMU Roadshow talk. **Simulated funds only.** This is not a 
 
 ## Goal
 
-A mobile-first web wallet. A student can see their balance, top up (simulated), transfer to another student, pay a merchant or a bill by scanning a QR code (simulated), and see their transaction history.
+A mobile-first wallet app built with Flutter and served as a web build. A student can see their balance, top up (simulated), transfer to another student, pay a merchant or a bill by scanning a QR code (simulated), and see their transaction history.
 
 ## Screens
 
@@ -32,6 +32,7 @@ Bill payments ("จ่ายบิล") appear in history. How a user starts a b
 3. **Concurrent transactions are safe.** Concurrent debits never make a balance negative and are never applied twice.
 4. **Balances are always correct.**
    - Every money movement is atomic: debit and credit happen together or not at all.
+   - If the credit fails after the debit, the whole operation rolls back: no balance change, no ledger entry and no stored idempotency result. A test must force this failure and prove the rollback.
    - A wallet's balance always equals the sum of its ledger entries.
 
 Also:
@@ -49,11 +50,19 @@ Also:
 ## Stack
 
 - Backend: **Go**
-- Frontend: **React**
+- Frontend: **Flutter**, built for the web (`flutter build web`) and served as static files. Design it phone-first at 375×812.
 - Database: **PostgreSQL**
 - Everything runs with **Docker Compose**. `docker-compose.yml` already provides PostgreSQL.
 - Local configuration and secrets (database password and so on) live in **`.env.local`**, which git ignores. `.env.example` lists every variable with a placeholder value, so add new variables there too. Do not use a `.env` file and never commit `.env.local`.
 - API at `http://localhost:8080`, web app at `http://localhost:3000`.
+
+## Architecture constraints
+
+The backend uses ports and adapters, so the money rules live in one deep module with a small interface.
+
+- **Driving side:** the HTTP handlers (and through them the Flutter app) call the core. Handlers parse and map errors only.
+- **Core:** the money-movement use cases (top up, transfer, pay) own every rule above. The core defines its own output port, a store interface, including a transaction boundary shaped like `InTx(ctx, fn) error`.
+- **Driven side:** two adapters implement the store port: an in-memory fake for fast unit tests, and a PostgreSQL adapter for the real app. Rule tests run against both, and the concurrency and rollback tests run against real PostgreSQL.
 
 ## Identity
 
@@ -130,5 +139,6 @@ Real payments or banking integrations, real authentication, KYC, notifications, 
 ## Definition of done
 
 - `docker compose up` starts the database, API and web app.
-- The four rules above are proven by automated tests.
-- The web app covers the screens above against the real API.
+- The four rules above are proven by automated tests, including the forced credit failure.
+- `go test ./...`, `go test -race ./...`, `golangci-lint run ./...` and `flutter test` pass, locally and in CI.
+- The Flutter web app covers the screens above against the real API.

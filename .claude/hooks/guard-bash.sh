@@ -18,6 +18,10 @@ has() { printf '%s' "$cmd" | grep -Eq "$1"; }
 
 has '(^|[;&|(`[:space:]])gh[[:space:]]+pr[[:space:]]+merge' && block "merging a pull request needs a human (Gate 2)"
 has 'gh[[:space:]]+api[^;&|]*/merge([^[:alnum:]_-]|$)' && block "merging a pull request needs a human (Gate 2)"
+has '(^|[;&|(`[:space:]])gh[[:space:]]+pr[[:space:]]+ready' && block "marking a PR ready for review needs a human (Gate 2)"
+if has '(^|[;&|(`[:space:]])gh[[:space:]]+pr[[:space:]]+create'; then
+	has 'gh[[:space:]]+pr[[:space:]]+create[^;&|]*[[:space:]](--draft|-d)([[:space:]=]|$)' || block "open every PR as a draft: gh pr create --draft"
+fi
 
 if has 'git[[:space:]]+push'; then
 	has 'git[[:space:]]+push[^;&|]*[[:space:]]--force([[:space:]=]|$)' && block "force-pushing needs a human"
