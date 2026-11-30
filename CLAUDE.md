@@ -86,6 +86,22 @@ Every step leaves evidence that a person can check later, and every ticket shows
 - `golangci-lint` v2 is installed. Run `golangci-lint run ./...`, `go vet ./...`, `go test -race ./...` and the web app's lint, type check and tests before opening a PR, and make CI run them too.
 - Once the project has build, test and lint commands, list them in this file.
 
+## Commands
+
+### Go
+
+Run from the repository root. CI (`.github/workflows/ci-go.yml`) runs the same checks.
+
+```bash
+gofmt -l .                       # must print nothing
+go vet ./...
+golangci-lint run ./...          # v2, config in .golangci.yml
+go test -race ./...
+go test -race -run 'TestRules' -v ./internal/wallet/memstore/...   # the rule suite on the in-memory fake
+```
+
+The shared rule suite lives in `internal/wallet/storetest`. Each store adapter runs it with `storetest.Run(t, newHarness)`.
+
 ## CI and deploy
 
 - Pull-request CI runs on GitHub-hosted runners (`runs-on: ubuntu-latest`). Never run a `pull_request` job on the self-hosted runner.
