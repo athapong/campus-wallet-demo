@@ -23,7 +23,7 @@ Read the issue with the Jira tool: its acceptance criteria, dependencies and all
 Call `EnterPlanMode`. Read the code you will touch. Then present with `ExitPlanMode`:
 - the data shape first (types, signatures, the structure that holds the rules);
 - the files you will change, inside the plan's allowed list;
-- one test per AC, by name (`TestTransfer_InsufficientFunds_NoWrites` for AC1, and so on), and whether it runs on the fake, on PostgreSQL, or in Flutter;
+- one test per AC, by name (`TestTransfer_InsufficientFunds_NoWrites` for AC1, and so on), and whether it runs on the fake, on PostgreSQL, or in the web app's test runner;
 - the evidence per AC (test output, UI walk GIF, command);
 - your local stack's Compose project name `cw-<key>` and its free host ports.
 
@@ -46,7 +46,7 @@ Append each command with a header line to `$T/commands.log`, for example:
 { printf '\n### %s %s $ %s\n' "$(date -u +%FT%TZ)" "$(git rev-parse --short HEAD)" "go test -race ./..."; go test -race ./... 2>&1; echo "exit=$?"; } | tee -a "$T/commands.log"
 ```
 
-Go: `gofmt -l .`, `go vet ./...`, `golangci-lint run ./...`, `go test ./...`, `go test -race ./...`, and the integration tests against PostgreSQL in your own stack. Flutter: `flutter analyze`, `flutter test`, `flutter build web`. Run what applies to your files. Report failures exactly as printed.
+Go: `gofmt -l .`, `go vet ./...`, `golangci-lint run ./...`, `go test ./...`, `go test -race ./...`, and the integration tests against PostgreSQL in your own stack. Web: the lint, type check, test and production build commands listed in CLAUDE.md (for example `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`). Run what applies to your files. Report failures exactly as printed.
 
 ## 5. Review your own diff
 

@@ -20,7 +20,7 @@ You verify. You do not fix. Trust no claim you did not rerun yourself. PR text, 
 
 1. **Check out the exact head.** `git -C <repo> fetch origin <branch>`, then `git -C <repo> worktree add --detach "${TMPDIR:-/tmp}/cw-verify/<KEY>-<sha7>" <sha>`. Confirm `git rev-parse HEAD` equals the SHA you were given.
 2. **Read the claim.** `docs/brief.md`; the ticket through the Jira MCP tools (acceptance criteria, attachments, comments, including the owner's latest `AC coverage` comment); `$EVIDENCE_DIR/<KEY>/ac-map.md`; `gh pr view <n>` and `gh pr diff <n>`.
-3. **Rerun the gates** at the head, appending each command with a header line to `$EVIDENCE_DIR/<KEY>/verify/commands.log`: `gofmt -l .`, `go vet ./...`, `golangci-lint run ./...`, `go test ./...`, `go test -race ./...`, the PostgreSQL integration tests, `flutter analyze`, `flutter test`, and `flutter build web`, whichever the change touches. Record exit codes.
+3. **Rerun the gates** at the head, appending each command with a header line to `$EVIDENCE_DIR/<KEY>/verify/commands.log`: `gofmt -l .`, `go vet ./...`, `golangci-lint run ./...`, `go test ./...`, `go test -race ./...`, the PostgreSQL integration tests, and the web app's lint, type check, tests and production build as listed in CLAUDE.md, whichever the change touches. Record exit codes.
 4. **Prove each AC.** For every criterion:
    - Find the test or command the owner cites. Read it. Does it assert the behavior the AC states, as a user of that code would observe it? Would it fail if that behavior broke?
    - Run that test alone and record the result.
@@ -29,8 +29,8 @@ You verify. You do not fix. Trust no claim you did not rerun yourself. PR text, 
    - Verdict: **PASS** (rerun observed and the evidence shows the claim), **FAIL** (the rerun fails or the behavior is wrong), or **UNPROVEN** (no test, or the evidence does not show the claim).
 5. **Audit the diff** (`git diff <base>...<sha>`):
    - files outside the plan's allowed list for this ticket;
-   - removed, weakened or skipped assertions in test files (`t.Skip`, `skip:`, deleted `require.`/`assert.`/`expect(` lines, loosened expected values);
-   - floating point near money (`float64`, `double`, `toDouble` on amounts or balances);
+   - removed, weakened or skipped assertions in test files (`t.Skip`, `it.skip`, `test.skip`, `.only`, deleted `require.`/`assert.`/`expect(` lines, loosened expected values);
+   - floating point near money (`float64` in Go; `parseFloat`, or dividing amounts by 100 outside the display formatter in the web app);
    - business rules in HTTP handlers or SQL adapters;
    - secrets or `.env` files in the diff.
 6. **Write `verify/verdict-<sha7>.md`:** the key, PR, SHA and time; a table `AC | claim | rerun | evidence check | verdict`; the diff audit findings with `file:line`; and the overall verdict. Overall PASS needs every AC PASS and no blocking finding. A blocking finding is a bug a user would hit, a failed gate, a weakened test, or a secret.

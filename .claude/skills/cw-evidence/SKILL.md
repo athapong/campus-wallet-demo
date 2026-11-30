@@ -14,7 +14,7 @@ The goal: a person who never saw the session can open the Jira ticket and check,
 
 Every build, test, lint, smoke and CI command is already in `$T/commands.log` (see cw-ticket step 4). Check that each AC's proving command appears with its real output and exit code. Rerun anything missing at the current head.
 
-## 2. UI walk (every ticket that changes the Flutter app or the deploy)
+## 2. UI walk (every ticket that changes the web app or the deploy)
 
 If the ticket has no UI change, write `n/a: <reason>` in `$T/ui/walk.md` and skip to step 3.
 
@@ -24,7 +24,7 @@ If the ticket has no UI change, write `n/a: <reason>` in `$T/ui/walk.md` and ski
    - Start a GIF recording (`gif_creator`), perform the flow, stop, and export it as `$T/ui/<ac>-<flow>.gif` (for example `ac2-transfer-insufficient-funds.gif`).
    - Screenshot each state you exercised as `$T/ui/<nn>-<screen>-<state>.png`: normal, success, error and empty.
 4. Write `$T/ui/walk.md`: one row per step with the step, the expected result, the observed result and the file.
-5. If the browser tools cannot see Flutter widgets, fall back to screenshots and coordinate clicks, and report the missing semantics as a defect in the PR.
+5. If the browser tools cannot find an element by its role and name, fall back to screenshots and coordinate clicks, and report the missing accessible name as a defect in the PR.
 6. Stop your stack: `docker compose -p cw-<key> down -v`.
 
 ## 3. AC map

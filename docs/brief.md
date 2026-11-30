@@ -4,7 +4,7 @@ Demo sandbox for the CMU Roadshow talk. **Simulated funds only.** This is not a 
 
 ## Goal
 
-A mobile-first wallet app built with Flutter and served as a web build. A student can see their balance, top up (simulated), transfer to another student, pay a merchant or a bill by scanning a QR code (simulated), and see their transaction history.
+A mobile-first web wallet built with React. A student can see their balance, top up (simulated), transfer to another student, pay a merchant or a bill by scanning a QR code (simulated), and see their transaction history.
 
 ## Screens
 
@@ -50,7 +50,7 @@ Also:
 ## Stack
 
 - Backend: **Go**
-- Frontend: **Flutter**, built for the web (`flutter build web`) and served as static files. Design it phone-first at 375×812.
+- Frontend: **React** (web). Design it phone-first at 375×812.
 - Database: **PostgreSQL**
 - Everything runs with **Docker Compose**. `docker-compose.yml` already provides PostgreSQL.
 - Local configuration and secrets (database password and so on) live in **`.env.local`**, which git ignores. `.env.example` lists every variable with a placeholder value, so add new variables there too. Do not use a `.env` file and never commit `.env.local`.
@@ -60,7 +60,7 @@ Also:
 
 The backend uses ports and adapters, so the money rules live in one deep module with a small interface.
 
-- **Driving side:** the HTTP handlers (and through them the Flutter app) call the core. Handlers parse and map errors only.
+- **Driving side:** the HTTP handlers (and through them the React app) call the core. Handlers parse and map errors only.
 - **Core:** the money-movement use cases (top up, transfer, pay) own every rule above. The core defines its own output port, a store interface, including a transaction boundary shaped like `InTx(ctx, fn) error`.
 - **Driven side:** two adapters implement the store port: an in-memory fake for fast unit tests, and a PostgreSQL adapter for the real app. Rule tests run against both, and the concurrency and rollback tests run against real PostgreSQL.
 
@@ -140,5 +140,5 @@ Real payments or banking integrations, real authentication, KYC, notifications, 
 
 - `docker compose up` starts the database, API and web app.
 - The four rules above are proven by automated tests, including the forced credit failure.
-- `go test ./...`, `go test -race ./...`, `golangci-lint run ./...` and `flutter test` pass, locally and in CI.
-- The Flutter web app covers the screens above against the real API.
+- `go test ./...`, `go test -race ./...`, `golangci-lint run ./...` and the web app's lint, type check and tests pass, locally and in CI.
+- The React web app covers the screens above against the real API.

@@ -48,7 +48,7 @@ pstack (`.claude/skills/`, upstream `cursor/plugins` at `4d5593e`, MIT, see `.cl
 2. **Playbooks.** Use Multi-phase plan, Feature, Autopilot-stack and Babysit. Never use Autopilot-full, Shipping, Worktree cleanup or Runtime forensics. Owners are Claude Code sub-sessions, not Cursor cloud agents.
 3. **Questions.** The coordinator may ask the operator product questions during `/cw-specify`. Owners use Plan Mode (EnterPlanMode, then ExitPlanMode) for the ticket plan approval. This overrides "Never call a tool that shows a person a question" in `worker.md` for those two cases only.
 4. **Models.** pstack's model slugs (`claude-opus-5-5-xhigh-fast` and similar) are Cursor slugs and the Agent tool rejects them. Every pstack role runs on `model: opus`. Panels (`arena`, `interrogate`, `swarm`) use three independent fresh-context Opus runs. Do not run `/setup-pstack`.
-5. **Missing Cursor tools.** `cursor-team-kit` is not installed. In place of `/deslop`, run `/simplify` on code and the `unslop` skill on prose. In place of `control-ui`, drive the Flutter web app with Claude in Chrome at 375×812. In place of `control-cli`, run the command and capture its output.
+5. **Missing Cursor tools.** `cursor-team-kit` is not installed. In place of `/deslop`, run `/simplify` on code and the `unslop` skill on prose. In place of `control-ui`, drive the React web app with Claude in Chrome at 375×812. In place of `control-cli`, run the command and capture its output.
 6. **Babysit.** Never run `poteto-mode/scripts/watch-pr` (it installs packages inside the skill folder). Use `gh pr checks <n> --watch` and `gh pr view <n>`.
 7. **Decision trail.** Keep the `show-me-your-work` trail at `$EVIDENCE_DIR/<ticket>/decisions.tsv` (the coordinator uses `$EVIDENCE_DIR/coordinator/decisions.tsv`) with `.claude/skills/show-me-your-work/scripts/log.sh`.
 
@@ -79,11 +79,11 @@ Every step leaves evidence that a person can check later, and every ticket shows
 
 ## Engineering rules
 
-- Money is integer satang end to end, in Go, SQL and Dart. No floating point for money anywhere; format baht only at display time.
+- Money is integer satang end to end, in Go, SQL and the web app. No floating point for money anywhere; format baht only at display time.
 - Follow the architecture in the brief: handlers and SQL adapters hold no business rules; one core owns every money rule and its store port with `InTx(ctx, fn) error`; an in-memory fake and a PostgreSQL adapter implement the port.
 - Prove the four rules with automated tests against real PostgreSQL, plus a forced credit failure that proves rollback.
-- Flutter web: call `SemanticsBinding.instance.ensureSemantics()` at startup and give every interactive widget a semantic label, so browser automation can find widgets and not only pixels.
-- `golangci-lint` v2 is installed. Run `golangci-lint run ./...`, `go vet ./...`, `go test -race ./...`, `flutter analyze` and `flutter test` before opening a PR, and make CI run them too.
+- React: give every interactive element an accessible role and name (a real `<button>`, a `<label>` for each input), so browser automation and screen readers find it by name and not only by pixels.
+- `golangci-lint` v2 is installed. Run `golangci-lint run ./...`, `go vet ./...`, `go test -race ./...` and the web app's lint, type check and tests before opening a PR, and make CI run them too.
 - Once the project has build, test and lint commands, list them in this file.
 
 ## CI and deploy

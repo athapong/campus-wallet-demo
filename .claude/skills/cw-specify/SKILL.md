@@ -15,7 +15,7 @@ Preconditions: `docs/backlog.md` has a `## Decision` section, and `$EVIDENCE_DIR
    - Data model: PostgreSQL schema, the ledger, idempotency records and seed data.
    - Go core: the money use cases, the store port with `InTx(ctx, fn) error`, the in-memory fake and the PostgreSQL adapter, and the error mapping.
    - HTTP API exactly as the brief's contract.
-   - Flutter web app: screens, state, API client, money formatting, semantics for automation.
+   - React web app: screens, routing, state, API client, money formatting, accessible names for automation.
    - Docker Compose, PR CI and the deploy workflow.
    - The test strategy per brief rule, including the forced credit failure that proves rollback and the concurrency test against real PostgreSQL.
    Where a choice is real (for example the locking strategy or where idempotency results are stored), use the `arena` skill. Where a run can settle a fork, prototype it in a scratch folder outside the repository per `poteto-mode/playbooks/prototype.md` and keep its output in `$EVIDENCE_DIR/coordinator/`. Write the result to `docs/design.md`.
