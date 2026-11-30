@@ -36,10 +36,7 @@ describe('parseBahtInput', () => {
     expect(parseBahtInput(input)).toBe(expected);
   });
 
-  it.each(['1.234', '-1', 'abc', '', '1,000', '1.', '.5', '1e3', ' 12', '99999999999999999'])(
-    'rejects %j',
-    (input) => {
-      expect(parseBahtInput(input)).toBeNull();
-    },
-  );
+  it.each(['1.234', '-1', 'abc', '', '1,000', '1.', '.5', '1e3', ' 12', '99999999999999999'])('rejects %j', (input) => {
+    expect(parseBahtInput(input)).toBeNull();
+  });
 });

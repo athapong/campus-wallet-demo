@@ -81,13 +81,7 @@ class MockDb {
     return { status: 200, body: { items, next_before: more && last ? last.id : null } };
   }
 
-  move(
-    userId: string,
-    key: string,
-    op: Operation,
-    counterpartyId: string | null,
-    amount: number,
-  ): MockResponse {
+  move(userId: string, key: string, op: Operation, counterpartyId: string | null, amount: number): MockResponse {
     const recordKey = `${userId}\u0000${key}`;
     const fingerprint = `${op}|${counterpartyId ?? ''}|${amount}`;
     const record = this.records.get(recordKey);
@@ -111,7 +105,8 @@ class MockDb {
     if (op === 'topup') {
       this.post(userId, { id, type: 'topup', amount, counterparty: null, created_at: createdAt });
     } else {
-      const [out, inn] = op === 'transfer' ? (['transfer_out', 'transfer_in'] as const) : (['payment', 'payment'] as const);
+      const [out, inn] =
+        op === 'transfer' ? (['transfer_out', 'transfer_in'] as const) : (['payment', 'payment'] as const);
       this.post(userId, { id, type: out, amount: -amount, counterparty, created_at: createdAt });
       this.post(counterparty!.id, { id, type: inn, amount, counterparty: payer, created_at: createdAt });
     }

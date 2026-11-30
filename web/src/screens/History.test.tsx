@@ -19,11 +19,31 @@ describe('History', () => {
     db.seed('stu-001', {
       history: [
         wireTx({ type: 'topup', amount: 50000, created_at: '2026-11-27T03:24:00Z' }),
-        wireTx({ type: 'transfer_in', amount: 150000, counterparty: account('stu-002'), created_at: '2026-11-27T02:00:00Z' }),
+        wireTx({
+          type: 'transfer_in',
+          amount: 150000,
+          counterparty: account('stu-002'),
+          created_at: '2026-11-27T02:00:00Z',
+        }),
         // 17:30 UTC on 26 Nov is 00:30 on 27 Nov in Bangkok, so it is today.
-        wireTx({ type: 'transfer_out', amount: -20000, counterparty: account('stu-003'), created_at: '2026-11-26T17:30:00Z' }),
-        wireTx({ type: 'payment', amount: -4500, counterparty: account('mer-canteen'), created_at: '2026-11-26T15:30:00Z' }),
-        wireTx({ type: 'payment', amount: -30000, counterparty: account('bill-water'), created_at: '2026-11-20T04:00:00Z' }),
+        wireTx({
+          type: 'transfer_out',
+          amount: -20000,
+          counterparty: account('stu-003'),
+          created_at: '2026-11-26T17:30:00Z',
+        }),
+        wireTx({
+          type: 'payment',
+          amount: -4500,
+          counterparty: account('mer-canteen'),
+          created_at: '2026-11-26T15:30:00Z',
+        }),
+        wireTx({
+          type: 'payment',
+          amount: -30000,
+          counterparty: account('bill-water'),
+          created_at: '2026-11-20T04:00:00Z',
+        }),
       ],
     });
 
@@ -35,7 +55,13 @@ describe('History', () => {
       { label: 'เติมเงิน', party: null, amount: '+฿ 500.00', direction: 'in', time: '10:24' },
       { label: 'รับเงิน', party: 'Demo Student B', amount: '+฿ 1,500.00', direction: 'in', time: '09:00' },
       { label: 'โอนเงิน', party: 'Demo Student C', amount: '-฿ 200.00', direction: 'out', time: '00:30' },
-      { label: 'จ่ายเงิน', party: 'โรงอาหารกลาง (demo)', amount: '-฿ 45.00', direction: 'out', time: '26 พ.ย. 2026 22:30' },
+      {
+        label: 'จ่ายเงิน',
+        party: 'โรงอาหารกลาง (demo)',
+        amount: '-฿ 45.00',
+        direction: 'out',
+        time: '26 พ.ย. 2026 22:30',
+      },
       { label: 'จ่ายบิล', party: 'ค่าน้ำ (demo)', amount: '-฿ 300.00', direction: 'out', time: '20 พ.ย. 2026 11:00' },
     ];
     expect(rows).toHaveLength(expected.length);
