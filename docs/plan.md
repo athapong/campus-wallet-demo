@@ -88,7 +88,7 @@ Review-gated set (PRs that change an interaction; the operator reviews the UI be
 - [ ] Change: design.md section 9 deploy half. `scripts/deploy.sh` takes the project name and ports from the environment, with defaults `campus-wallet-deploy`, 8080, 3000, and runs the smoke scripts at the end.
 - [ ] Result: after a human merge to `main`, the self-hosted runner brings the stack up as `campus-wallet-deploy` on 8080 and 3000. No secret appears in any workflow file.
 - [ ] Unit: `actionlint` on both workflows is clean; `shellcheck scripts/*.sh scripts/smoke/*.sh` is clean.
-- [ ] Live: with a temporary config file the owner creates in its own scratch directory, `COMPOSE_PROJECT=cw-4-verify API_HOST_PORT=28004 WEB_HOST_PORT=23004 DB_HOST_PORT=25404 ENV_SOURCE=<scratch file> scripts/deploy.sh` exits 0 and smoke passes; a second run is a no-op redeploy that also exits 0; then the owner tears down `cw-4-verify`. The owner never runs it with project `campus-wallet-deploy` and never triggers the workflow.
+- [ ] Live: with a temporary config file the owner creates in its own scratch directory, `COMPOSE_PROJECT_NAME=cw-4-verify API_HOST_PORT=28004 WEB_HOST_PORT=23004 DB_HOST_PORT=25404 ENV_SOURCE=<scratch file> scripts/deploy.sh` exits 0 and smoke passes; a second run is a no-op redeploy that also exits 0; then the owner tears down `cw-4-verify`. The owner never runs it with project `campus-wallet-deploy` and never triggers the workflow.
 - [ ] Perf: n/a. Deploy time is not a product surface.
 
 ## P5. Web foundation

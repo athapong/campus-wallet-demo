@@ -1,0 +1,41 @@
+# Deploys the stack on the demo machine's self-hosted runner. It runs only after
+# a human merges to main, or when a human starts it by hand (workflow_dispatch).
+# Configuration comes from a file on the runner host, never from this workflow
+# or repository secrets. See docs/deploy.md.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit SHA on main to deploy (empty deploys the tip of main)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, campus-wallet-demo]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+      - name: Refuse commits that are not on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$(git rev-parse HEAD) is not on main; only merged commits deploy"
+            exit 1
+          fi
+      - name: Deploy
+        run: scripts/deploy.sh
