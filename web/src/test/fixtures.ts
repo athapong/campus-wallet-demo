@@ -1,7 +1,7 @@
-import { accounts, type WireAccount, type WireTransaction } from '../mocks/db.ts';
+import { findAccount, type WireAccount, type WireTransaction } from '../mocks/db.ts';
 
 export function account(id: string): WireAccount {
-  const found = accounts.find((a) => a.id === id);
+  const found = findAccount(id);
   if (!found) throw new Error(`no seeded account ${id}`);
   return found;
 }

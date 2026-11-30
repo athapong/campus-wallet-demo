@@ -12,9 +12,7 @@ export function History() {
       <h1 id={headingId}>รายการ</h1>
       {history.isPending && <p className="empty">กำลังโหลด…</p>}
       {history.isError && <LoadError error={history.error} onRetry={() => void history.refetch()} />}
-      {history.isSuccess && (
-        <TransactionList items={history.data.pages.flatMap((page) => page.items)} labelledBy={headingId} />
-      )}
+      {history.isSuccess && <TransactionList items={history.data} labelledBy={headingId} />}
       {history.hasNextPage && (
         <button
           type="button"

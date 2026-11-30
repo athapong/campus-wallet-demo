@@ -1,5 +1,8 @@
 import type { Satang } from './api/types.ts';
 
+// The largest amount one request may move: 1,000,000 baht (docs/design.md, Decisions 3).
+export const MAX_AMOUNT = 100_000_000 as Satang;
+
 const grouping = new Intl.NumberFormat('en-US');
 const bahtInput = /^(\d+)(?:\.(\d{1,2}))?$/;
 

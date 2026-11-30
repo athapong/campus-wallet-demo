@@ -1,3 +1,5 @@
+import { ApiError } from './api/types.ts';
+
 // Thai message for each API error code (docs/brief.md error table), plus the client's own codes.
 const messages = {
   invalid_request: 'คำขอไม่ถูกต้อง กรุณาลองใหม่',
@@ -15,4 +17,9 @@ const fallback = 'เกิดข้อผิดพลาด กรุณาล�
 
 export function errorMessage(code: string): string {
   return Object.hasOwn(messages, code) ? messages[code as keyof typeof messages] : fallback;
+}
+
+// The Thai message for anything a request can throw.
+export function messageFor(error: unknown): string {
+  return errorMessage(error instanceof ApiError ? error.code : 'internal');
 }

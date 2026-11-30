@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { invalidateAfterMovement } from '../api/queries.ts';
-import { ApiError, type IdempotencyKey, type Receipt } from '../api/types.ts';
-import { errorMessage } from '../errors.ts';
+import type { IdempotencyKey, Receipt } from '../api/types.ts';
+import { messageFor } from '../errors.ts';
 
 type Props = {
   title: string;
@@ -12,10 +12,11 @@ type Props = {
   onCancel: () => void;
 };
 
-type State = { kind: 'idle' } | { kind: 'pending' } | { kind: 'failed'; code: string } | { kind: 'done' };
+type State = { kind: 'idle' } | { kind: 'pending' } | { kind: 'failed'; message: string } | { kind: 'done' };
 
 // The one place a money-moving request is sent from. The key is made once when the step opens
 // and reused for every retry, so a retry or a double click can never move money twice.
+// A step confirms one fixed payload: to change the payload, close it and open a new step (a new key).
 export function ConfirmStep({ title, children, submit, onDone, onCancel }: Props) {
   const [key] = useState(() => crypto.randomUUID() as IdempotencyKey);
   const [state, setState] = useState<State>({ kind: 'idle' });
@@ -33,7 +34,7 @@ export function ConfirmStep({ title, children, submit, onDone, onCancel }: Props
       void invalidateAfterMovement(queryClient);
       onDone(receipt);
     } catch (error) {
-      setState({ kind: 'failed', code: error instanceof ApiError ? error.code : 'internal' });
+      setState({ kind: 'failed', message: messageFor(error) });
     } finally {
       inFlight.current = false;
     }
@@ -47,7 +48,7 @@ export function ConfirmStep({ title, children, submit, onDone, onCancel }: Props
       <div className="confirm-details">{children}</div>
       {state.kind === 'failed' && (
         <p className="confirm-error" role="alert">
-          {errorMessage(state.code)}
+          {state.message}
         </p>
       )}
       {state.kind === 'pending' && <p role="status">กำลังดำเนินการ…</p>}

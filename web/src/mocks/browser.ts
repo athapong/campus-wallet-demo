@@ -1,9 +1,9 @@
 import { setupWorker } from 'msw/browser';
-import { accounts, db, type WireTransaction } from './db.ts';
+import { db, findAccount, type WireTransaction } from './db.ts';
 import { handlers } from './handlers.ts';
 
 const hours = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
-const party = (id: string) => accounts.find((a) => a.id === id) ?? null;
+const party = (id: string) => findAccount(id) ?? null;
 
 // Demo data for the UI walk: stu-001 starts at ฿ 12,450.00 with enough history to page.
 function seedDemo(): void {

@@ -1,11 +1,14 @@
 // In-memory stand-in for the Go API, shaped exactly like the wire contract in docs/brief.md.
 // Tests and `npm run dev:mock` share it. It is a test double, not the source of any rule.
 
-export type WireAccount = { id: string; kind: 'user' | 'merchant' | 'biller'; name: string };
+import type { AccountKind, TransactionType } from '../api/types.ts';
+import { MAX_AMOUNT } from '../money.ts';
+
+export type WireAccount = { id: string; kind: AccountKind; name: string };
 
 export type WireTransaction = {
   id: string;
-  type: 'topup' | 'transfer_in' | 'transfer_out' | 'payment';
+  type: TransactionType;
   amount: number;
   counterparty: WireAccount | null;
   created_at: string;
@@ -14,8 +17,6 @@ export type WireTransaction = {
 export type MockResponse = { status: number; body: unknown; replayed?: boolean };
 
 type Operation = 'topup' | 'transfer' | 'payment';
-
-const MAX_AMOUNT = 100_000_000;
 
 export const accounts: readonly WireAccount[] = [
   { id: 'stu-001', kind: 'user', name: 'Demo Student A' },
@@ -27,9 +28,9 @@ export const accounts: readonly WireAccount[] = [
   { id: 'bill-electric', kind: 'biller', name: 'ค่าไฟ (demo)' },
 ];
 
-const fail = (status: number, error: string): MockResponse => ({ status, body: { error } });
+export const fail = (status: number, error: string): MockResponse => ({ status, body: { error } });
 
-function findAccount(id: string): WireAccount | undefined {
+export function findAccount(id: string): WireAccount | undefined {
   return accounts.find((a) => a.id === id);
 }
 

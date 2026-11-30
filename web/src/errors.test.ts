@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getWallet, postTransfer } from './api/client.ts';
+import { postTransfer } from './api/client.ts';
 import { ApiError, type IdempotencyKey, type Satang } from './api/types.ts';
 import { db } from './mocks/db.ts';
 import { errorMessage } from './errors.ts';
@@ -37,11 +37,7 @@ describe('errorMessage', () => {
     expect(errorMessage((error as ApiError).code)).toBe('ยอดเงินไม่เพียงพอ');
   });
 
-  it('has a Thai message for a network failure and a generic one for an unknown code', async () => {
-    window.history.replaceState(null, '', '/?as=mer-canteen');
-    const error = (await getWallet().catch((e: unknown) => e)) as ApiError;
-
-    expect(error.code).toBe('unauthenticated');
+  it('has a Thai message for a network failure and a generic one for an unknown code', () => {
     expect(errorMessage('network')).toMatch(thai);
     expect(errorMessage('something_new')).toMatch(thai);
     expect(errorMessage('something_new')).not.toBe(errorMessage('network'));

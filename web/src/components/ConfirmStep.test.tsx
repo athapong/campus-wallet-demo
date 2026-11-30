@@ -7,18 +7,12 @@ import { useWallet } from '../api/queries.ts';
 import type { IdempotencyKey, Satang } from '../api/types.ts';
 import { db } from '../mocks/db.ts';
 import { renderWithProviders } from '../test/render.tsx';
-import { server } from '../test/server.ts';
+import { recordRequests, server } from '../test/server.ts';
 import { ConfirmStep } from './ConfirmStep.tsx';
 
 const topUp500 = (key: IdempotencyKey) => postTopup(key, { amount: 50000 as Satang });
 
-function recordTopupKeys(): string[] {
-  const keys: string[] = [];
-  server.events.on('request:start', ({ request }) => {
-    if (request.url.endsWith('/api/topups')) keys.push(request.headers.get('Idempotency-Key') ?? '');
-  });
-  return keys;
-}
+const keysOf = (requests: Request[]) => requests.map((r) => r.headers.get('Idempotency-Key'));
 
 function TopUpStep({ onDone = () => {} }: { onDone?: () => void }) {
   return (
@@ -41,7 +35,7 @@ describe('ConfirmStep', () => {
         return HttpResponse.json({ transaction_id: 'tx-9', balance: 50000 }, { status: 201 });
       }),
     );
-    const keys = recordTopupKeys();
+    const topups = recordRequests('/api/topups');
     const onDone = vi.fn();
     const user = userEvent.setup();
     renderWithProviders(<TopUpStep onDone={onDone} />);
@@ -51,34 +45,34 @@ describe('ConfirmStep', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('เชื่อมต่อไม่ได้');
 
     await user.click(confirm);
-    await waitFor(() => expect(keys).toHaveLength(2));
+    await waitFor(() => expect(topups).toHaveLength(2));
     expect(await screen.findByRole('alert')).toHaveTextContent('เชื่อมต่อไม่ได้');
 
     await user.dblClick(confirm);
-    await waitFor(() => expect(keys).toHaveLength(3));
+    await waitFor(() => expect(topups).toHaveLength(3));
     expect(confirm).toBeDisabled();
 
     release();
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ transactionId: 'tx-9', balance: 50000 }));
-    expect(keys).toHaveLength(3);
-    expect(new Set(keys).size).toBe(1);
-    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(topups).toHaveLength(3);
+    expect(new Set(keysOf(topups)).size).toBe(1);
+    expect(keysOf(topups)[0]).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('uses a new key for a newly opened confirm step', async () => {
-    const keys = recordTopupKeys();
+    const topups = recordRequests('/api/topups');
     const user = userEvent.setup();
 
     const first = renderWithProviders(<TopUpStep />);
     await user.click(screen.getByRole('button', { name: 'ยืนยัน' }));
-    await waitFor(() => expect(keys).toHaveLength(1));
+    await waitFor(() => expect(topups).toHaveLength(1));
     first.unmount();
 
     renderWithProviders(<TopUpStep />);
     await user.click(screen.getByRole('button', { name: 'ยืนยัน' }));
-    await waitFor(() => expect(keys).toHaveLength(2));
+    await waitFor(() => expect(topups).toHaveLength(2));
 
-    expect(keys[0]).not.toBe(keys[1]);
+    expect(keysOf(topups)[0]).not.toBe(keysOf(topups)[1]);
   });
 
   it('shows the Thai message for insufficient_funds', async () => {

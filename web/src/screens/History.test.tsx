@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../mocks/db.ts';
 import { account, wireTx } from '../test/fixtures.ts';
 import { renderWithProviders } from '../test/render.tsx';
-import { server } from '../test/server.ts';
+import { recordRequests } from '../test/server.ts';
 import { History } from './History.tsx';
 
 describe('History', () => {
@@ -79,11 +79,7 @@ describe('History', () => {
     // Amount i+1 satang makes every row unique: +฿ 1.20 is the newest, +฿ 0.01 the oldest.
     const history = Array.from({ length: 120 }, (_, i) => wireTx({ amount: 120 - i }));
     db.seed('stu-001', { history });
-    const requests: URL[] = [];
-    server.events.on('request:start', ({ request }) => {
-      const url = new URL(request.url);
-      if (url.pathname === '/api/transactions') requests.push(url);
-    });
+    const requests = recordRequests('/api/transactions');
     const user = userEvent.setup();
     renderWithProviders(<History />);
 
@@ -102,7 +98,7 @@ describe('History', () => {
       .map((row) => row.querySelector('.tx-amount')?.textContent);
     const want = history.map((t) => `+฿ ${Math.floor(t.amount / 100)}.${String(t.amount % 100).padStart(2, '0')}`);
     expect(shown).toEqual(want);
-    expect(requests.map((u) => [u.searchParams.get('limit'), u.searchParams.get('before')])).toEqual([
+    expect(requests.map((r) => new URL(r.url).searchParams).map((q) => [q.get('limit'), q.get('before')])).toEqual([
       ['50', null],
       ['50', history[49]!.id],
       ['50', history[99]!.id],

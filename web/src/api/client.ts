@@ -77,7 +77,7 @@ export function getDirectory(): Promise<Counterparty[]> {
 }
 
 export function postTopup(key: IdempotencyKey, body: { amount: Satang }): Promise<Receipt> {
-  return request('/topups', parseReceipt, { idempotencyKey: key, body: { amount: body.amount } });
+  return request('/topups', parseReceipt, { idempotencyKey: key, body });
 }
 
 export function postTransfer(key: IdempotencyKey, body: { toUserId: string; amount: Satang }): Promise<Receipt> {

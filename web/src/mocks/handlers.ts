@@ -1,5 +1,5 @@
 import { http, HttpResponse, type DefaultBodyType } from 'msw';
-import { db, type MockResponse } from './db.ts';
+import { db, fail, type MockResponse } from './db.ts';
 
 // Mirrors the HTTP check order in docs/design.md section 6.
 
@@ -9,7 +9,7 @@ const json = (r: MockResponse) =>
     headers: r.replayed ? { 'Idempotent-Replayed': 'true' } : {},
   });
 
-const unauthenticated = () => json({ status: 401, body: { error: 'unauthenticated' } });
+const unauthenticated = () => json(fail(401, 'unauthenticated'));
 
 function caller(request: Request): string | null {
   return db.authenticate(request.headers.get('X-User-ID'))?.id ?? null;
@@ -22,24 +22,17 @@ function moneyHandler(path: string, op: 'topup' | 'transfer' | 'payment', field:
     const user = caller(request);
     if (!user) return unauthenticated();
     const key = request.headers.get('Idempotency-Key');
-    if (!key) return json({ status: 400, body: { error: 'missing_idempotency_key' } });
+    if (!key) return json(fail(400, 'missing_idempotency_key'));
 
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return json({ status: 400, body: { error: 'invalid_request' } });
-    }
-    if (typeof body !== 'object' || body === null) {
-      return json({ status: 400, body: { error: 'invalid_request' } });
-    }
+    const body: unknown = await request.json().catch(() => null);
+    if (typeof body !== 'object' || body === null) return json(fail(400, 'invalid_request'));
     const fields = body as Record<string, unknown>;
     const counterparty = field === null ? null : fields[field];
     if (field !== null && typeof counterparty !== 'string') {
-      return json({ status: 400, body: { error: 'invalid_request' } });
+      return json(fail(400, 'invalid_request'));
     }
     if (!Number.isSafeInteger(fields.amount)) {
-      return json({ status: 400, body: { error: 'invalid_amount' } });
+      return json(fail(400, 'invalid_amount'));
     }
     return json(db.move(user, key, op, counterparty as string | null, fields.amount as number));
   });
@@ -59,7 +52,7 @@ export const handlers = [
     const params = new URL(request.url).searchParams;
     const limit = Number(params.get('limit') ?? '20');
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-      return json({ status: 400, body: { error: 'invalid_request' } });
+      return json(fail(400, 'invalid_request'));
     }
     return json(db.page(user, limit, params.get('before')));
   }),
