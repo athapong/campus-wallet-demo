@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"uuid"
 
 	"github.com/athapong/campus-wallet-demo/internal/wallet"
 )
@@ -156,10 +155,17 @@ func randomOperationsLedgerBalanced(t *testing.T, e *env) {
 	counts := map[string]int{}
 	pick := func(ids []wallet.AccountID) wallet.AccountID { return ids[rng.IntN(len(ids))] }
 	amount := func(limit wallet.Satang) wallet.Satang { return 1 + wallet.Satang(rng.Int64N(int64(limit))) }
+	kinds := []string{"topup", "transfer", "payment", "replay", "conflict", "insufficient", "forced"}
+	fails := func(i int, svc *wallet.Service, c command, want error) {
+		if r, err := c.run(svc); !errors.Is(err, want) {
+			t.Fatalf("op %d %+v: got (%+v, %v), want %v", i, c, r, err, want)
+		}
+	}
 
+	prev := e.snap()
 	for i := range 500 {
 		user := pick(students)
-		kind := []string{"topup", "transfer", "payment", "replay", "conflict", "insufficient", "forced"}[rng.IntN(7)]
+		kind := kinds[rng.IntN(len(kinds))]
 		if model[user] == 0 && (kind == "transfer" || kind == "payment" || kind == "forced") {
 			kind = "topup"
 		}
@@ -197,7 +203,7 @@ func randomOperationsLedgerBalanced(t *testing.T, e *env) {
 		case "conflict":
 			c := history[rng.IntN(len(history))].c
 			c.amount++
-			e.rejects(e.svc, c, wallet.ErrIdempotencyConflict)
+			fails(i, e.svc, c, wallet.ErrIdempotencyConflict)
 		case "insufficient":
 			c := command{op: wallet.OpTransfer, user: user, to: pick(payees), key: e.key(), amount: model[user] + 1}
 			if rng.IntN(2) == 0 {
@@ -205,25 +211,31 @@ func randomOperationsLedgerBalanced(t *testing.T, e *env) {
 			} else {
 				c.to = pick(others(students, user))
 			}
-			e.rejects(e.svc, c, wallet.ErrInsufficientFunds)
+			fails(i, e.svc, c, wallet.ErrInsufficientFunds)
 		case "forced":
 			c := command{op: wallet.OpPayment, user: user, to: pick(payees), key: e.key(), amount: amount(model[user])}
 			if rng.IntN(2) == 0 {
 				c.op, c.to = wallet.OpTransfer, pick(others(students, user))
 			}
-			e.rejects(e.failing, c, ErrForcedCredit)
+			fails(i, e.failing, c, ErrForcedCredit)
 		}
 
-		CheckLedger(t, e.h)
-		got := balances(e.snap())
-		for id, b := range got {
+		// One snapshot per operation serves the ledger check, the model
+		// check and, for an operation that must not write, the no-write check.
+		cur := e.snap()
+		CheckState(t, cur)
+		for id, b := range balances(cur) {
 			if b != model[id] {
 				t.Fatalf("op %d (%s): %s balance %d, model %d", i, kind, id, b, model[id])
 			}
 		}
+		if kind != "topup" && kind != "transfer" && kind != "payment" {
+			unchanged(t, prev, cur)
+		}
+		prev = cur
 	}
 	t.Logf("operation mix: %v", counts)
-	for _, k := range []string{"topup", "transfer", "payment", "replay", "conflict", "insufficient", "forced"} {
+	for _, k := range kinds {
 		if counts[k] == 0 {
 			t.Errorf("the seed never ran a %s", k)
 		}
@@ -251,10 +263,13 @@ func validation(t *testing.T, e *env) {
 		{"biller as caller", command{op: wallet.OpPayment, user: water, to: canteen, amount: 100}, wallet.ErrUnauthenticated},
 		{"unknown caller", command{op: wallet.OpTopUp, user: "stu-999", amount: 100}, wallet.ErrUnauthenticated},
 		{"empty key", command{op: wallet.OpTopUp, user: stuA, amount: 100}, wallet.ErrMissingIdempotencyKey},
+		{"empty caller", command{op: wallet.OpTopUp, user: "", amount: 100}, wallet.ErrUnauthenticated},
+		{"empty recipient", command{op: wallet.OpTransfer, user: stuA, to: "", amount: 100}, wallet.ErrNotFound},
+		{"empty payee", command{op: wallet.OpPayment, user: stuA, to: "", amount: 100}, wallet.ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := e.with(t)
-			if tc.want != wallet.ErrMissingIdempotencyKey {
+			if !errors.Is(tc.want, wallet.ErrMissingIdempotencyKey) {
 				tc.c.key = e.key()
 			}
 			e.rejects(e.svc, tc.c, tc.want)
@@ -268,13 +283,13 @@ func validation(t *testing.T, e *env) {
 func hostileInputs(t *testing.T, e *env) {
 	e.topUp(stuA, 10_000)
 	rec := &recorder{Store: e.h.Store}
-	svc := wallet.New(rec, e.clock.Now, func() string { return uuid.NewV7().String() })
+	svc := wallet.New(rec, e.clock.Now, newID)
 	ctx := context.Background()
-	hostile := []string{"stu-001\x00", "\xff", strings.Repeat("a", 300), "stu-001\n", ""}
+	hostile := []string{"stu-001\x00", "\xff", strings.Repeat("a", 300), "stu-001\n"}
 
 	for _, v := range hostile {
 		id, key := wallet.AccountID(v), wallet.IdempotencyKey(v)
-		cases := []struct {
+		for _, tc := range []struct {
 			name string
 			c    command
 			want error
@@ -284,20 +299,9 @@ func hostileInputs(t *testing.T, e *env) {
 			{"caller of a payment", command{op: wallet.OpPayment, user: id, to: canteen, key: e.key(), amount: 100}, wallet.ErrUnauthenticated},
 			{"recipient", command{op: wallet.OpTransfer, user: stuA, to: id, key: e.key(), amount: 100}, wallet.ErrNotFound},
 			{"payee", command{op: wallet.OpPayment, user: stuA, to: id, key: e.key(), amount: 100}, wallet.ErrNotFound},
-		}
-		if v != "" {
-			cases = append(cases, struct {
-				name string
-				c    command
-				want error
-			}{"key", command{op: wallet.OpTopUp, user: stuA, key: key, amount: 100}, wallet.ErrInvalidRequest})
-		}
-		for _, tc := range cases {
-			before := e.snap()
-			if _, err := tc.c.run(svc); !errors.Is(err, tc.want) {
-				t.Errorf("%q as %s: got %v, want %v", v, tc.name, err, tc.want)
-			}
-			e.sameState(before)
+			{"key", command{op: wallet.OpTopUp, user: stuA, key: key, amount: 100}, wallet.ErrInvalidRequest},
+		} {
+			e.rejects(svc, tc.c, tc.want)
 		}
 		if _, err := svc.Authenticate(ctx, id); !errors.Is(err, wallet.ErrUnauthenticated) {
 			t.Errorf("Authenticate(%q): got %v, want unauthenticated", v, err)
@@ -318,7 +322,7 @@ func hostileInputs(t *testing.T, e *env) {
 
 	for _, s := range rec.seen {
 		for _, v := range hostile {
-			if v != "" && strings.Contains(s, v) {
+			if strings.Contains(s, v) {
 				t.Errorf("hostile value %q reached the store as %q", v, s)
 			}
 		}
@@ -428,9 +432,16 @@ func authenticate(t *testing.T, e *env) {
 	if err != nil || a.ID != stuB || a.Kind != wallet.KindUser || a.Name != "Demo Student B" {
 		t.Errorf("Authenticate(stu-002): %+v, %v", a, err)
 	}
-	for _, id := range []wallet.AccountID{canteen, water, "stu-999"} {
+	// Only students sign in, so only students read history or the directory.
+	for _, id := range []wallet.AccountID{canteen, water, "stu-999", ""} {
 		if _, err := e.svc.Authenticate(ctx, id); !errors.Is(err, wallet.ErrUnauthenticated) {
-			t.Errorf("Authenticate(%s): got %v, want unauthenticated", id, err)
+			t.Errorf("Authenticate(%q): got %v, want unauthenticated", id, err)
+		}
+		if _, _, err := e.svc.History(ctx, id, 20, nil); !errors.Is(err, wallet.ErrUnauthenticated) {
+			t.Errorf("History(%q): got %v, want unauthenticated", id, err)
+		}
+		if _, err := e.svc.Directory(ctx, id); !errors.Is(err, wallet.ErrUnauthenticated) {
+			t.Errorf("Directory(%q): got %v, want unauthenticated", id, err)
 		}
 	}
 }

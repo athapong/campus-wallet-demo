@@ -52,18 +52,28 @@ func (t *failCreditTx) Post(ctx context.Context, e wallet.Entry) (wallet.Satang,
 	return t.Tx.Post(ctx, e)
 }
 
-// CheckLedger fails t unless every balance equals the sum of its entries and
-// is not negative, a top up has one leg, and every other transaction has
-// exactly two legs that sum to 0.
+// CheckLedger reads a snapshot of h and checks it with CheckState.
 func CheckLedger(t testing.TB, h Harness) {
 	t.Helper()
 	s, err := h.Snapshot(context.Background())
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
+	CheckState(t, s)
+}
+
+// CheckState fails t unless every balance equals the sum of its entries and
+// is not negative, every entry has the sign and counterparty its type
+// requires, a top up has one leg, and every other transaction has exactly
+// two legs that sum to 0.
+func CheckState(t testing.TB, s State) {
+	t.Helper()
 	sums := map[wallet.AccountID]wallet.Satang{}
 	legs := map[string][]wallet.Entry{}
 	for _, e := range s.Entries {
+		if !entryShapeOK(e) {
+			t.Errorf("ledger: entry %+v breaks the sign or counterparty rule of its type", e)
+		}
 		sums[e.Account] += e.Amount
 		legs[e.TransactionID] = append(legs[e.TransactionID], e)
 	}
@@ -90,6 +100,21 @@ func CheckLedger(t testing.TB, h Harness) {
 			t.Errorf("ledger: transaction %s has %d legs summing to %d", id, len(es), sum)
 		}
 	}
+}
+
+// entryShapeOK mirrors the CHECK constraints on ledger_entries in docs/design.md section 2.
+func entryShapeOK(e wallet.Entry) bool {
+	switch e.Type {
+	case wallet.EntryTopUp:
+		return e.Amount > 0 && e.Counterparty == ""
+	case wallet.EntryTransferIn:
+		return e.Amount > 0 && e.Counterparty != ""
+	case wallet.EntryTransferOut:
+		return e.Amount < 0 && e.Counterparty != ""
+	case wallet.EntryPayment:
+		return e.Amount != 0 && e.Counterparty != ""
+	}
+	return false
 }
 
 // Run runs every rule test, each on a fresh harness seeded with wallet.SeedAccounts.
@@ -129,13 +154,14 @@ type env struct {
 	keys    *int
 }
 
+func newID() string { return uuid.NewV7().String() }
+
 func setup(t *testing.T, h Harness) *env {
 	t.Helper()
 	if err := h.Store.Seed(context.Background(), wallet.SeedAccounts); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
 	clk := &clock{now: time.Date(2026, 11, 30, 3, 0, 0, 0, time.UTC), every: 1}
-	newID := func() string { return uuid.NewV7().String() }
 	t.Cleanup(func() { CheckLedger(t, h) })
 	return &env{
 		t:       t,
@@ -179,18 +205,22 @@ func balances(s State) map[wallet.AccountID]wallet.Satang {
 // sameState fails unless balances, the entry count and the record count are unchanged.
 func (e *env) sameState(before State) {
 	e.t.Helper()
-	after := e.snap()
+	unchanged(e.t, before, e.snap())
+}
+
+func unchanged(t testing.TB, before, after State) {
+	t.Helper()
 	bb, ab := balances(before), balances(after)
 	for id, b := range bb {
 		if ab[id] != b {
-			e.t.Errorf("balance of %s changed from %d to %d", id, b, ab[id])
+			t.Errorf("balance of %s changed from %d to %d", id, b, ab[id])
 		}
 	}
 	if len(after.Entries) != len(before.Entries) {
-		e.t.Errorf("entry count changed from %d to %d", len(before.Entries), len(after.Entries))
+		t.Errorf("entry count changed from %d to %d", len(before.Entries), len(after.Entries))
 	}
 	if after.Records != before.Records {
-		e.t.Errorf("record count changed from %d to %d", before.Records, after.Records)
+		t.Errorf("record count changed from %d to %d", before.Records, after.Records)
 	}
 }
 

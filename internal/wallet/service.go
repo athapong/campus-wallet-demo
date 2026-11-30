@@ -47,28 +47,31 @@ func (s *Service) Pay(ctx context.Context, c Pay) (Receipt, error) {
 	return s.execute(ctx, command{op: OpPayment, user: c.User, key: c.Key, counterparty: c.Payee, amount: c.Amount})
 }
 
-// History returns up to limit items of user older than before, newest first,
-// and the cursor of the next page, which is nil on the last page.
+// History returns up to limit items of the student user older than before,
+// newest first, and the cursor of the next page, which is nil on the last page.
 func (s *Service) History(ctx context.Context, user AccountID, limit int, before *Cursor) ([]HistoryItem, *Cursor, error) {
-	if !validID(user) {
-		return nil, nil, ErrUnauthenticated
+	if _, err := s.Authenticate(ctx, user); err != nil {
+		return nil, nil, err
 	}
 	if limit < 1 || limit > MaxHistoryLimit {
 		return nil, nil, ErrInvalidRequest
 	}
 	items, err := s.store.History(ctx, user, limit+1, before)
-	if err != nil || len(items) <= limit {
-		return items, nil, err
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(items) <= limit {
+		return items, nil, nil
 	}
 	items = items[:limit]
 	last := items[limit-1]
 	return items, &Cursor{CreatedAt: last.CreatedAt, EntryID: last.EntryID}, nil
 }
 
-// Directory returns every account except the caller.
+// Directory returns every account except the student user.
 func (s *Service) Directory(ctx context.Context, user AccountID) ([]Account, error) {
-	if !validID(user) {
-		return nil, ErrUnauthenticated
+	if _, err := s.Authenticate(ctx, user); err != nil {
+		return nil, err
 	}
 	all, err := s.store.Accounts(ctx)
 	if err != nil {
@@ -146,7 +149,8 @@ func (s *Service) execute(ctx context.Context, c command) (Receipt, error) {
 			receipt = Receipt{TransactionID: rec.TransactionID, Balance: rec.Balance, Replayed: true}
 			return nil
 		}
-		entries, err := plan(c, locked, s.newID(), s.now().UTC().Truncate(time.Microsecond))
+		id, at := s.newID(), s.now().UTC().Truncate(time.Microsecond)
+		entries, err := plan(c, locked, id, at)
 		if err != nil {
 			return err
 		}
@@ -160,11 +164,11 @@ func (s *Service) execute(ctx context.Context, c command) (Receipt, error) {
 				balance = b
 			}
 		}
-		receipt = Receipt{TransactionID: entries[0].TransactionID, Balance: balance}
+		receipt = Receipt{TransactionID: id, Balance: balance}
 		return tx.SaveIdempotency(ctx, IdempotencyRecord{
-			User: c.user, Key: c.key, CreatedAt: entries[0].CreatedAt,
+			User: c.user, Key: c.key, CreatedAt: at,
 			Operation: c.op, Counterparty: c.counterparty, Amount: c.amount,
-			TransactionID: receipt.TransactionID, Balance: balance,
+			TransactionID: id, Balance: balance,
 		})
 	})
 	if err != nil {

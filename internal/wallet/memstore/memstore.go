@@ -84,18 +84,14 @@ func (s *Store) History(_ context.Context, id wallet.AccountID, limit int, befor
 	defer s.mu.Unlock()
 	var rows []row
 	for _, r := range s.st.entries {
-		if r.Account == id && (before == nil || older(r, *before)) {
+		if r.Account == id && (before == nil || comparePos(r.pos(), *before) < 0) {
 			rows = append(rows, r)
 		}
 	}
-	slices.SortFunc(rows, func(a, b row) int {
-		if c := b.CreatedAt.Compare(a.CreatedAt); c != 0 {
-			return c
-		}
-		return cmp.Compare(b.id, a.id)
-	})
-	items := make([]wallet.HistoryItem, 0, min(limit, len(rows)))
-	for _, r := range rows[:min(limit, len(rows))] {
+	slices.SortFunc(rows, func(a, b row) int { return comparePos(b.pos(), a.pos()) })
+	rows = rows[:min(limit, len(rows))]
+	items := make([]wallet.HistoryItem, 0, len(rows))
+	for _, r := range rows {
 		item := wallet.HistoryItem{Entry: r.Entry, EntryID: r.id}
 		if cp, ok := s.st.accounts[r.Counterparty]; ok {
 			item.CounterpartyAccount = &cp
@@ -105,11 +101,11 @@ func (s *Store) History(_ context.Context, id wallet.AccountID, limit int, befor
 	return items, nil
 }
 
-func older(r row, c wallet.Cursor) bool {
-	if !r.CreatedAt.Equal(c.CreatedAt) {
-		return r.CreatedAt.Before(c.CreatedAt)
-	}
-	return r.id < c.EntryID
+func (r row) pos() wallet.Cursor { return wallet.Cursor{CreatedAt: r.CreatedAt, EntryID: r.id} }
+
+// comparePos orders history positions oldest first: by time, then by entry id.
+func comparePos(a, b wallet.Cursor) int {
+	return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.EntryID, b.EntryID))
 }
 
 func (s *Store) Seed(_ context.Context, accounts []wallet.Account) error {
@@ -142,23 +138,16 @@ func (t *tx) Idempotency(_ context.Context, user wallet.AccountID, key wallet.Id
 	return r, ok, nil
 }
 
-var (
-	errUnknownAccount = errors.New("memstore: unknown account")
-	errZeroAmount     = errors.New("memstore: zero amount")
-	errNegative       = errors.New("memstore: balance would be negative")
-	errDuplicateKey   = errors.New("memstore: duplicate idempotency key")
-)
-
 func (t *tx) Post(_ context.Context, e wallet.Entry) (wallet.Satang, error) {
 	a, ok := t.st.accounts[e.Account]
 	if !ok {
-		return 0, fmt.Errorf("%w %q", errUnknownAccount, e.Account)
+		return 0, fmt.Errorf("memstore: unknown account %q", e.Account)
 	}
 	if e.Amount == 0 {
-		return 0, errZeroAmount
+		return 0, errors.New("memstore: zero amount")
 	}
 	if a.Balance+e.Amount < 0 {
-		return 0, fmt.Errorf("%w for %q", errNegative, e.Account)
+		return 0, fmt.Errorf("memstore: balance of %q would be negative", e.Account)
 	}
 	a.Balance += e.Amount
 	t.st.accounts[e.Account] = a
@@ -169,7 +158,7 @@ func (t *tx) Post(_ context.Context, e wallet.Entry) (wallet.Satang, error) {
 func (t *tx) SaveIdempotency(_ context.Context, r wallet.IdempotencyRecord) error {
 	k := recordKey{r.User, r.Key}
 	if _, ok := t.st.records[k]; ok {
-		return errDuplicateKey
+		return fmt.Errorf("memstore: duplicate idempotency key for %q", r.User)
 	}
 	t.st.records[k] = r
 	return nil
