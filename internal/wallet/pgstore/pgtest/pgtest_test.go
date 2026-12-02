@@ -10,7 +10,7 @@ import (
 	"github.com/athapong/campus-wallet-demo/internal/wallet/pgstore/pgtest"
 )
 
-const unreachable = "postgres://cwtest:cwtest@127.0.0.1:1/cwtest?sslmode=disable&connect_timeout=5"
+const unreachable = "postgres://cwtest@127.0.0.1:1/cwtest?sslmode=disable&connect_timeout=5"
 
 // TestRequirePG_FailsWhenUnreachable runs itself in a child process with
 // CW_PGTEST_CHILD=1, where it asks pgtest for a database.
