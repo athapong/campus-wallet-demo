@@ -51,7 +51,6 @@ jobs:
         run: |
           time go test -race -v ./... 2>&1 | tee go-test.log
           if grep -- '--- SKIP' go-test.log; then
-            echo "A test skipped. CI runs every PostgreSQL test, so no test may skip."
+            echo "A test skipped. CI runs with CW_REQUIRE_PG=1 and allows no skips."
             exit 1
           fi
-          grep -E -- '--- (PASS|FAIL): (TestPGStore_Rules|TestPG_|TestRequirePG_)' go-test.log

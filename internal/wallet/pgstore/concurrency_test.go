@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -55,35 +56,41 @@ type outcome struct {
 	err error
 }
 
-// race opens up to n pooled connections, so no call waits on a dial, then
-// starts n calls of fn at once. It returns their outcomes in index order and
-// the time from the start to the last return.
-func (e pgEnv) race(t *testing.T, n int, fn func(i int) (wallet.Receipt, error)) ([]outcome, time.Duration) {
-	t.Helper()
-	conns := make([]*pgxpool.Conn, min(n, int(e.pool.Config().MaxConns)))
-	for i := range conns {
-		c, err := e.pool.Acquire(context.Background())
-		if err != nil {
-			t.Fatalf("open connection %d: %v", i, err)
+// gate holds every transaction after BEGIN until need of them are open, so
+// they all reach their row locks together. Later transactions pass straight
+// through.
+type gate struct {
+	wallet.Store
+	need    int64
+	arrived atomic.Int64
+	open    chan struct{}
+	opened  time.Time
+}
+
+func (g *gate) InTx(ctx context.Context, fn func(wallet.Tx) error) error {
+	return g.Store.InTx(ctx, func(tx wallet.Tx) error {
+		if g.arrived.Add(1) == g.need {
+			g.opened = time.Now()
+			close(g.open)
 		}
-		conns[i] = c
-	}
-	for _, c := range conns {
-		c.Release()
-	}
-	start := make(chan struct{})
+		<-g.open
+		return fn(tx)
+	})
+}
+
+// race runs n calls of fn at once, each on a service whose transactions wait
+// at a gate until as many as the pool can hold are open. It returns the
+// outcomes in index order and the time from the gate opening to the last return.
+func (e pgEnv) race(n int, fn func(svc *wallet.Service, i int) (wallet.Receipt, error)) ([]outcome, time.Duration) {
+	g := &gate{Store: e.h.Store, need: int64(min(n, int(e.pool.Config().MaxConns))), open: make(chan struct{})}
+	svc := wallet.New(g, time.Now, newID)
 	out := make([]outcome, n)
 	var wg sync.WaitGroup
 	for i := range n {
-		wg.Go(func() {
-			<-start
-			out[i].r, out[i].err = fn(i)
-		})
+		wg.Go(func() { out[i].r, out[i].err = fn(svc, i) })
 	}
-	began := time.Now()
-	close(start)
 	wg.Wait()
-	return out, time.Since(began)
+	return out, time.Since(g.opened)
 }
 
 func isDeadlock(err error) bool {
@@ -96,9 +103,9 @@ func TestPG_ConcurrentDebits_NeverNegative(t *testing.T) {
 	ctx := context.Background()
 	e.topUp(t, stuA, 10_000)
 
-	out, elapsed := e.race(t, 50, func(i int) (wallet.Receipt, error) {
+	out, elapsed := e.race(50, func(svc *wallet.Service, i int) (wallet.Receipt, error) {
 		key := wallet.IdempotencyKey(fmt.Sprintf("debit-%02d", i))
-		return e.svc.Pay(ctx, wallet.Pay{User: stuA, Key: key, Payee: canteen, Amount: 700})
+		return svc.Pay(ctx, wallet.Pay{User: stuA, Key: key, Payee: canteen, Amount: 700})
 	})
 
 	var applied []wallet.Satang
@@ -139,27 +146,27 @@ func TestPG_OppositeTransfers_NoDeadlock(t *testing.T) {
 	e.topUp(t, stuB, 10_000)
 	e.topUp(t, stuC, 10_000)
 
-	out, _ := e.race(t, 100, func(i int) (wallet.Receipt, error) {
+	out, _ := e.race(100, func(svc *wallet.Service, i int) (wallet.Receipt, error) {
 		from, to := stuB, stuC
 		if i%2 == 1 {
 			from, to = stuC, stuB
 		}
 		key := wallet.IdempotencyKey(fmt.Sprintf("opposite-%03d", i))
-		return e.svc.Transfer(ctx, wallet.Transfer{User: from, Key: key, To: to, Amount: 100})
+		return svc.Transfer(ctx, wallet.Transfer{User: from, Key: key, To: to, Amount: 100})
 	})
 
-	deadlocks, failed := 0, 0
-	for i, o := range out {
+	var failed []error
+	deadlocks := 0
+	for _, o := range out {
 		if o.err != nil {
-			failed++
+			failed = append(failed, o.err)
 			if isDeadlock(o.err) {
 				deadlocks++
 			}
-			t.Errorf("transfer %d: %v", i, o.err)
 		}
 	}
-	if deadlocks != 0 || failed != 0 {
-		t.Errorf("%d of 100 transfers failed, %d with deadlock_detected (40P01), want 0 and 0", failed, deadlocks)
+	if len(failed) != 0 {
+		t.Errorf("%d of 100 transfers failed, %d with deadlock_detected (40P01), want 0; first: %v", len(failed), deadlocks, failed[0])
 	}
 	if got := balances(t, e.pool); got[stuB] != 10_000 || got[stuC] != 10_000 {
 		t.Errorf("balances stu-002 %d and stu-003 %d after 50 transfers each way, want 10000 each", got[stuB], got[stuC])
@@ -176,7 +183,7 @@ func TestPG_SameKeyConcurrent_MovesOnce(t *testing.T) {
 	}
 
 	cmd := wallet.Transfer{User: stuA, Key: "same-key", To: stuB, Amount: 5_000}
-	out, _ := e.race(t, 20, func(int) (wallet.Receipt, error) { return e.svc.Transfer(ctx, cmd) })
+	out, _ := e.race(20, func(svc *wallet.Service, _ int) (wallet.Receipt, error) { return svc.Transfer(ctx, cmd) })
 
 	fresh := 0
 	for i, o := range out {

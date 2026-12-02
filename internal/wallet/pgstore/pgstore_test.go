@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -28,33 +27,23 @@ func harness(pool *pgxpool.Pool) storetest.Harness {
 	}
 }
 
-// snapshot reads the tables directly, not through the port.
+// snapshot reads the tables directly, not through the port, in one round trip.
 func snapshot(ctx context.Context, pool *pgxpool.Pool) (storetest.State, error) {
 	var s storetest.State
-	rows, err := pool.Query(ctx, "SELECT id, kind, display_name, balance FROM accounts ORDER BY id")
-	if err != nil {
-		return s, err
-	}
-	s.Accounts, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (wallet.Account, error) {
-		var a wallet.Account
-		return a, r.Scan(&a.ID, &a.Kind, &a.Name, &a.Balance)
+	b := &pgx.Batch{}
+	b.Queue("SELECT id, kind, display_name, balance FROM accounts ORDER BY id").Query(func(rows pgx.Rows) (err error) {
+		s.Accounts, err = pgx.CollectRows(rows, pgx.RowToStructByPos[wallet.Account])
+		return err
 	})
-	if err != nil {
-		return s, err
-	}
-	rows, err = pool.Query(ctx, `SELECT transaction_id::text, account_id, type, amount, coalesce(counterparty_id, ''), created_at
-		FROM ledger_entries ORDER BY id`)
-	if err != nil {
-		return s, err
-	}
-	s.Entries, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (wallet.Entry, error) {
-		var e wallet.Entry
-		return e, r.Scan(&e.TransactionID, &e.Account, &e.Type, &e.Amount, &e.Counterparty, &e.CreatedAt)
+	b.Queue(`SELECT transaction_id::text, account_id, type, amount, coalesce(counterparty_id, ''), created_at
+		FROM ledger_entries ORDER BY id`).Query(func(rows pgx.Rows) (err error) {
+		s.Entries, err = pgx.CollectRows(rows, pgx.RowToStructByPos[wallet.Entry])
+		return err
 	})
-	if err != nil {
-		return s, err
-	}
-	return s, pool.QueryRow(ctx, "SELECT count(*) FROM idempotency_records").Scan(&s.Records)
+	b.Queue("SELECT count(*) FROM idempotency_records").QueryRow(func(row pgx.Row) error {
+		return row.Scan(&s.Records)
+	})
+	return s, pool.SendBatch(ctx, b).Close()
 }
 
 func TestPGStore_Rules(t *testing.T) {
@@ -63,26 +52,20 @@ func TestPGStore_Rules(t *testing.T) {
 
 func balances(t *testing.T, pool *pgxpool.Pool) map[wallet.AccountID]wallet.Satang {
 	t.Helper()
-	rows, err := pool.Query(context.Background(), "SELECT id, balance FROM accounts")
+	s, err := snapshot(context.Background(), pool)
 	if err != nil {
-		t.Fatalf("read balances: %v", err)
+		t.Fatalf("snapshot: %v", err)
 	}
-	defer rows.Close()
-	out := map[wallet.AccountID]wallet.Satang{}
-	for rows.Next() {
-		var id wallet.AccountID
-		var b wallet.Satang
-		if err := rows.Scan(&id, &b); err != nil {
-			t.Fatalf("scan balance: %v", err)
-		}
-		out[id] = b
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("read balances: %v", err)
+	out := make(map[wallet.AccountID]wallet.Satang, len(s.Accounts))
+	for _, a := range s.Accounts {
+		out[a.ID] = a.Balance
 	}
 	return out
 }
 
+// TestPG_SeedIdempotent migrates an empty database twice at once and once
+// more, then runs the shared seed rule on it: seven accounts once each, at 0,
+// and a balance kept across seeding.
 func TestPG_SeedIdempotent(t *testing.T) {
 	ctx := context.Background()
 	pool := pgtest.EmptyDB(t)
@@ -111,31 +94,10 @@ func TestPG_SeedIdempotent(t *testing.T) {
 		t.Errorf("schema_migrations has %d rows (%d distinct), want one per file (%d)", versions, distinct, len(files))
 	}
 
-	store := pgstore.New(pool)
-	for range 2 {
-		if err := store.Seed(ctx, wallet.SeedAccounts); err != nil {
-			t.Fatalf("Seed: %v", err)
-		}
-	}
+	storetest.RunRule(t, "Seed_KeepsBalances", func(*testing.T) storetest.Harness { return harness(pool) })
 	got := balances(t, pool)
 	if len(got) != len(wallet.SeedAccounts) {
-		t.Errorf("%d accounts after seeding twice, want %d", len(got), len(wallet.SeedAccounts))
-	}
-	for _, a := range wallet.SeedAccounts {
-		if b, ok := got[a.ID]; !ok || b != 0 {
-			t.Errorf("%s: balance %d, present %v, want 0", a.ID, b, ok)
-		}
-	}
-
-	svc := wallet.New(store, time.Now, newID)
-	if _, err := svc.TopUp(ctx, wallet.TopUp{User: "stu-001", Key: "seed-topup", Amount: 2_500}); err != nil {
-		t.Fatalf("TopUp: %v", err)
-	}
-	if err := store.Seed(ctx, wallet.SeedAccounts); err != nil {
-		t.Fatalf("Seed after top up: %v", err)
-	}
-	if b := balances(t, pool)["stu-001"]; b != 2_500 {
-		t.Errorf("stu-001 balance %d after seeding again, want 2500", b)
+		t.Errorf("%d accounts after seeding three times, want %d", len(got), len(wallet.SeedAccounts))
 	}
 }
 

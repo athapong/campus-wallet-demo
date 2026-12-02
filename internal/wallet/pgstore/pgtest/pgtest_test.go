@@ -34,8 +34,8 @@ func TestRequirePG_FailsWhenUnreachable(t *testing.T) {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestRequirePG_FailsWhenUnreachable$", "-test.v")
 			cmd.Env = append(os.Environ(),
 				"CW_PGTEST_CHILD=1",
-				"CW_TEST_DATABASE_URL="+tc.url,
-				"CW_REQUIRE_PG="+tc.require,
+				pgtest.URLEnv+"="+tc.url,
+				pgtest.RequireEnv+"="+tc.require,
 			)
 			out, err := cmd.CombinedOutput()
 			log := string(out)

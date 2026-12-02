@@ -22,7 +22,7 @@ const (
 	RequireEnv = "CW_REQUIRE_PG"
 )
 
-// maxConns lets the concurrency tests hold one connection per goroutine.
+// maxConns lets the concurrency tests open dozens of transactions at once.
 const maxConns = 64
 
 var (
@@ -103,7 +103,7 @@ func migratedTemplate(t testing.TB) string {
 	a := adminPool(t)
 	templateOnce.Do(func() {
 		ctx := context.Background()
-		name := fmt.Sprintf("cw_template_%d", os.Getpid())
+		name := fmt.Sprintf("cw_template_%d_%d", os.Getpid(), time.Now().UnixNano())
 		if _, templateErr = a.Exec(ctx, "CREATE DATABASE "+name); templateErr != nil {
 			return
 		}
