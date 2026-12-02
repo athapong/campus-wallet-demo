@@ -308,3 +308,16 @@ func (t recordingTx) SaveIdempotency(ctx context.Context, rec wallet.Idempotency
 	t.r.note(string(rec.User), string(rec.Key), string(rec.Counterparty))
 	return t.Tx.SaveIdempotency(ctx, rec)
 }
+
+// RunRule runs the one rule test called name, so an adapter can inspect its
+// own state after it.
+func RunRule(t *testing.T, name string, newHarness func(t *testing.T) Harness) {
+	t.Helper()
+	for _, r := range rules {
+		if r.name == name {
+			t.Run(r.name, func(t *testing.T) { r.fn(t, setup(t, newHarness(t))) })
+			return
+		}
+	}
+	t.Fatalf("storetest: no rule named %q", name)
+}
