@@ -12,14 +12,12 @@ import (
 	"github.com/athapong/campus-wallet-demo/internal/wallet/storetest"
 )
 
-// balanceDrift lists accounts whose balance differs from the sum of their entries.
 const balanceDrift = `
 	SELECT a.id FROM accounts a
 	LEFT JOIN (SELECT account_id, sum(amount) AS total FROM ledger_entries GROUP BY account_id) e ON e.account_id = a.id
 	WHERE a.balance <> coalesce(e.total, 0)
 	ORDER BY a.id`
 
-// unbalancedMovements lists transfers and payments without exactly two legs summing to 0.
 const unbalancedMovements = `
 	SELECT transaction_id::text FROM ledger_entries
 	WHERE type <> 'topup'
@@ -58,19 +56,20 @@ func TestPG_LedgerInvariantQueries(t *testing.T) {
 		t.Errorf("transfers or payments without two legs summing to 0: %v", got)
 	}
 
-	// Negative control: each query finds a break made behind the adapter's back.
-	if _, err := pool.Exec(ctx, "UPDATE accounts SET balance = balance + 1 WHERE id = 'stu-002'"); err != nil {
-		t.Fatalf("corrupt a balance: %v", err)
-	}
-	if got := ids(t, pool, balanceDrift); !slices.Equal(got, []string{"stu-002"}) {
-		t.Errorf("after corrupting stu-002, balance query returned %v, want [stu-002]", got)
-	}
-	const lone = "00000000-0000-7000-8000-000000000001"
-	if _, err := pool.Exec(ctx, `INSERT INTO ledger_entries (transaction_id, account_id, type, amount, counterparty_id, created_at)
-		VALUES ($1, 'mer-canteen', 'payment', 5, 'stu-003', now())`, lone); err != nil {
-		t.Fatalf("insert a lone leg: %v", err)
-	}
-	if got := ids(t, pool, unbalancedMovements); !slices.Equal(got, []string{lone}) {
-		t.Errorf("after inserting a lone leg, movement query returned %v, want [%s]", got, lone)
-	}
+	t.Run("queries detect corruption", func(t *testing.T) {
+		if _, err := pool.Exec(ctx, "UPDATE accounts SET balance = balance + 1 WHERE id = 'stu-002'"); err != nil {
+			t.Fatalf("corrupt a balance: %v", err)
+		}
+		if got := ids(t, pool, balanceDrift); !slices.Equal(got, []string{"stu-002"}) {
+			t.Errorf("after corrupting stu-002, balance query returned %v, want [stu-002]", got)
+		}
+		const lone = "00000000-0000-7000-8000-000000000001"
+		if _, err := pool.Exec(ctx, `INSERT INTO ledger_entries (transaction_id, account_id, type, amount, counterparty_id, created_at)
+			VALUES ($1, 'mer-canteen', 'payment', 5, 'stu-003', now())`, lone); err != nil {
+			t.Fatalf("insert a lone leg: %v", err)
+		}
+		if got := ids(t, pool, unbalancedMovements); !slices.Equal(got, []string{lone}) {
+			t.Errorf("after inserting a lone leg, movement query returned %v, want [%s]", got, lone)
+		}
+	})
 }

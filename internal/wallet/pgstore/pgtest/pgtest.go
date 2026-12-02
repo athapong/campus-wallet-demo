@@ -22,7 +22,6 @@ const (
 	RequireEnv = "CW_REQUIRE_PG"
 )
 
-// maxConns lets the concurrency tests open dozens of transactions at once.
 const maxConns = 64
 
 var (

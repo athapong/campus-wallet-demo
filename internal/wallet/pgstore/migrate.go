@@ -13,8 +13,6 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// migrateLock is the pg_advisory_xact_lock key that serialises Migrate
-// across processes.
 const migrateLock = 20261130
 
 // Migrate applies, in name order, every embedded migration not yet recorded

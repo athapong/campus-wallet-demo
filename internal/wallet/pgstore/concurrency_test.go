@@ -31,7 +31,6 @@ type pgEnv struct {
 	svc  *wallet.Service
 }
 
-// newPGEnv seeds a fresh database and checks the ledger when the test ends.
 func newPGEnv(t *testing.T) pgEnv {
 	t.Helper()
 	pool := pgtest.DB(t)
@@ -56,41 +55,35 @@ type outcome struct {
 	err error
 }
 
-// gate holds every transaction after BEGIN until need of them are open, so
-// they all reach their row locks together. Later transactions pass straight
-// through.
-type gate struct {
+type holdUntilAllOpen struct {
 	wallet.Store
-	need    int64
-	arrived atomic.Int64
-	open    chan struct{}
-	opened  time.Time
+	openTxs  int64
+	arrived  atomic.Int64
+	released chan struct{}
+	at       time.Time
 }
 
-func (g *gate) InTx(ctx context.Context, fn func(wallet.Tx) error) error {
+func (g *holdUntilAllOpen) InTx(ctx context.Context, fn func(wallet.Tx) error) error {
 	return g.Store.InTx(ctx, func(tx wallet.Tx) error {
-		if g.arrived.Add(1) == g.need {
-			g.opened = time.Now()
-			close(g.open)
+		if g.arrived.Add(1) == g.openTxs {
+			g.at = time.Now()
+			close(g.released)
 		}
-		<-g.open
+		<-g.released
 		return fn(tx)
 	})
 }
 
-// race runs n calls of fn at once, each on a service whose transactions wait
-// at a gate until as many as the pool can hold are open. It returns the
-// outcomes in index order and the time from the gate opening to the last return.
-func (e pgEnv) race(n int, fn func(svc *wallet.Service, i int) (wallet.Receipt, error)) ([]outcome, time.Duration) {
-	g := &gate{Store: e.h.Store, need: int64(min(n, int(e.pool.Config().MaxConns))), open: make(chan struct{})}
+func (e pgEnv) race(n int, fn func(svc *wallet.Service, i int) (wallet.Receipt, error)) (out []outcome, sinceRelease time.Duration) {
+	g := &holdUntilAllOpen{Store: e.h.Store, openTxs: int64(min(n, int(e.pool.Config().MaxConns))), released: make(chan struct{})}
 	svc := wallet.New(g, time.Now, newID)
-	out := make([]outcome, n)
+	out = make([]outcome, n)
 	var wg sync.WaitGroup
 	for i := range n {
 		wg.Go(func() { out[i].r, out[i].err = fn(svc, i) })
 	}
 	wg.Wait()
-	return out, time.Since(g.opened)
+	return out, time.Since(g.at)
 }
 
 func isDeadlock(err error) bool {

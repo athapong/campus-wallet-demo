@@ -1,6 +1,4 @@
-// Package pgstore is the PostgreSQL adapter of the wallet store port. Its SQL
-// locks, reads and writes exactly what the core asks; every money rule lives
-// in package wallet.
+// Package pgstore is the PostgreSQL adapter of the wallet store port.
 package pgstore
 
 import (
@@ -65,11 +63,10 @@ func (s *Store) Accounts(ctx context.Context) ([]wallet.Account, error) {
 }
 
 func (s *Store) History(ctx context.Context, id wallet.AccountID, limit int, before *wallet.Cursor) ([]wallet.HistoryItem, error) {
-	// With no cursor, start after every entry, so one predicate serves every page.
-	after := pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}
-	entryID := int64(math.MaxInt64)
+	olderThan := pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}
+	olderThanID := int64(math.MaxInt64)
 	if before != nil {
-		after, entryID = pgtype.Timestamptz{Time: before.CreatedAt, Valid: true}, before.EntryID
+		olderThan, olderThanID = pgtype.Timestamptz{Time: before.CreatedAt, Valid: true}, before.EntryID
 	}
 	rows, _ := s.pool.Query(ctx, `
 		SELECT e.id, e.transaction_id::text, e.account_id, e.type, e.amount, e.created_at,
@@ -78,7 +75,7 @@ func (s *Store) History(ctx context.Context, id wallet.AccountID, limit int, bef
 		LEFT JOIN accounts c ON c.id = e.counterparty_id
 		WHERE e.account_id = $1 AND (e.created_at, e.id) < ($2, $3)
 		ORDER BY e.created_at DESC, e.id DESC
-		LIMIT $4`, id, after, entryID, limit)
+		LIMIT $4`, id, olderThan, olderThanID, limit)
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (wallet.HistoryItem, error) {
 		var it wallet.HistoryItem
 		var cpID, cpKind, cpName *string
@@ -97,7 +94,6 @@ func (s *Store) History(ctx context.Context, id wallet.AccountID, limit int, bef
 	})
 }
 
-// Seed upserts kind and display name and never touches balance.
 func (s *Store) Seed(ctx context.Context, accounts []wallet.Account) error {
 	ids := make([]string, len(accounts))
 	kinds := make([]string, len(accounts))
@@ -147,7 +143,6 @@ func (t txn) Idempotency(ctx context.Context, user wallet.AccountID, key wallet.
 	return r, err == nil, err
 }
 
-// Post appends the entry and moves the balance in one statement.
 func (t txn) Post(ctx context.Context, e wallet.Entry) (wallet.Satang, error) {
 	var balance wallet.Satang
 	err := t.tx.QueryRow(ctx, `

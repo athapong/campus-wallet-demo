@@ -10,12 +10,12 @@ import (
 	"github.com/athapong/campus-wallet-demo/internal/wallet/pgstore/pgtest"
 )
 
+const childEnv = "CW_PGTEST_CHILD"
+
 const unreachable = "postgres://cwtest@127.0.0.1:1/cwtest?sslmode=disable&connect_timeout=5"
 
-// TestRequirePG_FailsWhenUnreachable runs itself in a child process with
-// CW_PGTEST_CHILD=1, where it asks pgtest for a database.
 func TestRequirePG_FailsWhenUnreachable(t *testing.T) {
-	if os.Getenv("CW_PGTEST_CHILD") == "1" {
+	if os.Getenv(childEnv) == "1" {
 		pgtest.DB(t)
 		t.Error("pgtest.DB returned without a reachable database")
 		return
@@ -33,7 +33,7 @@ func TestRequirePG_FailsWhenUnreachable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestRequirePG_FailsWhenUnreachable$", "-test.v")
 			cmd.Env = append(os.Environ(),
-				"CW_PGTEST_CHILD=1",
+				childEnv+"=1",
 				pgtest.URLEnv+"="+tc.url,
 				pgtest.RequireEnv+"="+tc.require,
 			)

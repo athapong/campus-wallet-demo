@@ -2,7 +2,6 @@
 # Runs the Go tests against a throwaway PostgreSQL 16 container, then removes it.
 # Extra arguments go to go test, for example:
 #   scripts/test-pg.sh -run 'TestPG_|TestPGStore|TestRules' -v
-# The credentials are test-only and live only as long as the container.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

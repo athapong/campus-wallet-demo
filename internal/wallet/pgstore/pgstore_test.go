@@ -27,7 +27,6 @@ func harness(pool *pgxpool.Pool) storetest.Harness {
 	}
 }
 
-// snapshot reads the tables directly, not through the port, in one round trip.
 func snapshot(ctx context.Context, pool *pgxpool.Pool) (storetest.State, error) {
 	var s storetest.State
 	b := &pgx.Batch{}
@@ -63,9 +62,6 @@ func balances(t *testing.T, pool *pgxpool.Pool) map[wallet.AccountID]wallet.Sata
 	return out
 }
 
-// TestPG_SeedIdempotent migrates an empty database twice at once and once
-// more, then runs the shared seed rule on it: seven accounts once each, at 0,
-// and a balance kept across seeding.
 func TestPG_SeedIdempotent(t *testing.T) {
 	ctx := context.Background()
 	pool := pgtest.EmptyDB(t)
