@@ -9,6 +9,20 @@ permissions:
 jobs:
   go:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: cwtest
+          POSTGRES_PASSWORD: cwtest
+          POSTGRES_DB: cwtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U cwtest -d cwtest"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -28,5 +42,15 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
-      - name: go test -race
-        run: time go test -race ./...
+      - name: go test -race (PostgreSQL required)
+        shell: bash
+        env:
+          PGPASSWORD: cwtest
+          CW_TEST_DATABASE_URL: postgres://cwtest@127.0.0.1:5432/cwtest?sslmode=disable
+          CW_REQUIRE_PG: "1"
+        run: |
+          time go test -race -v ./... 2>&1 | tee go-test.log
+          if grep -- '--- SKIP' go-test.log; then
+            echo "A test skipped. CI runs with CW_REQUIRE_PG=1 and allows no skips."
+            exit 1
+          fi
